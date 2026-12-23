@@ -120,3 +120,10 @@ button.card{display:flex;width:100%;text-align:left;cursor:pointer;font:inherit}
 @media (max-width:380px){.nav button{font-size:12px}}
 @media (min-width:700px){.view-wide{display:grid;grid-template-columns:1fr 1fr;gap:0 20px}}
 .page{max-width:680px;margin:0 auto}
+.empty-art{text-align:center;padding:6px 0}
+.empty-art img{width:min(240px,70%);aspect-ratio:1;object-fit:cover;border-radius:16px;display:block;margin:0 auto 8px}
+.empty-art p{margin:0;color:var(--sub);font-size:var(--s14)}
+.butler .face{width:52px;height:52px;flex:0 0 52px}
+.butler .face img{object-fit:contain;background:var(--card)}
+#toast{display:flex;align-items:center;gap:8px}
+#toast img{width:32px;height:32px;border-radius:50%;background:var(--card);object-fit:contain}

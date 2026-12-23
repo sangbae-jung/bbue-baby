@@ -36,6 +36,7 @@ function api(fn, args){
     .then(function(r){ return r.json(); })
     .then(function(r){ if (r && r.code === 'auth'){ localStorage.removeItem('bb-token'); showLogin(); throw new Error('auth'); } return r; });
 }
+function duckToast(mood, text){ var e = $('#toast'), img = duckImg(mood); e.innerHTML = (img ? '<img alt="" src="' + img.replace('.webp', '-face.webp') + '">' : '') + '<span>' + esc(text) + '</span>'; e.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(function(){ e.classList.remove('on'); }, 2400); }
 function toast(t){ var e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(function(){ e.classList.remove('on'); }, 2200); }
 function setSync(t){ var e = $('#sync'); if (e) e.textContent = t; }
 /* 한 묶음 저장: 지금 값 + 마지막으로 받은 값(base) → 서버가 항목 단위로 합침 */
@@ -45,10 +46,10 @@ function save(key){
   SAVE_T[key] = setTimeout(function(){
     api('put', {key:key, value: clone(ST[key]), by: ME(), base: clone(BASE[key])}).then(function(r){
       PENDING--;
-      if (!r || r.ok === false){ setSync('저장 실패 · 다시 시도'); toast(r && r.message || '저장하지 못함'); return; }
+      if (!r || r.ok === false){ setSync('저장 실패 · 다시 시도'); duckToast('미안', '죄송합니다, 저장하지 못했습니다. ' + (r && r.message || '')); return; }
       if (r.merged !== undefined){ ST[key] = r.merged; }
       BASE[key] = clone(ST[key]); ST.rev = r.rev; setSync('저장됨'); render();
-    }).catch(function(){ PENDING--; setSync('연결 끊김 · 자동 재시도'); setTimeout(function(){ save(key); }, 8000); });
+    }).catch(function(){ PENDING--; setSync('연결 끊김 · 자동 재시도'); duckToast('미안', '연결이 끊겼습니다. 잠시 뒤 다시 저장합니다.'); setTimeout(function(){ save(key); }, 8000); });
   }, 600);
 }
 function load(){
@@ -146,7 +147,11 @@ function growth(){
 function duckImg(mood){ var a = CFG.art && CFG.art.duckAll || {}; return a[mood] || a['기본'] || ''; }
 function butler(text, mood){
   var img = duckImg(mood);
-  return '<div class="butler"><div class="face">' + (img ? '<img alt="" src="' + img + '">' : '덕') + '</div><p><b>덕봇</b><br>' + esc(text) + '</p></div>';
+  return '<div class="butler"><div class="face">' + (img ? '<img alt="덕봇 ' + esc(mood || '기본') + '" src="' + img.replace('.webp', '-face.webp') + '">' : '덕') + '</div><p><b>덕봇</b><br>' + esc(text) + '</p></div>';
+}
+function emptyArt(kind, text){
+  var e = CFG.art && CFG.art.empty && CFG.art.empty[kind];
+  return e ? '<div class="empty-art"><img alt="" src="' + e + '"><p>' + esc(text) + '</p></div>' : empty(text);
 }
 
 /* ---------- 공통 조각 ---------- */
@@ -184,7 +189,7 @@ function vHome(){
       (todos.length ? '<ul class="list">' + todos.map(todoLi).join('') + '</ul>' : empty('남은 준비 할 일이 없습니다.')) +
       '<h3>다가오는 일정<small>2주</small></h3>' + (evs.length ? '<ul class="list">' + evs.map(evLi).join('') + '</ul>' : empty('2주 안에 일정이 없습니다.')),
       '할 일 ' + doneN + '/' + TODO_FLAT.length) +
-    butler(bl, cy.s && cy.s.fer ? '생각' : '기본') +
+    butler(bl, evs.length && evs[0].date === T0 ? '놀람' : cy.s && cy.s.fer ? '생각' : !todos.length ? '졸림' : '기본') +
     (note ? '<button class="note" data-go="more:note"><q>' + esc(note.text) + '</q><small>' + note.from + ' → ' + (note.from === '아내' ? '남편' : '아내') + '</small></button>' : '') +
     '<div class="row2">' +
       '<button class="card mini" data-go="taste:coffee"><span>오늘의 한 잔</span><b>' + cups.n + '잔</b><span>' + (cups.mg ? '카페인 약 ' + cups.mg + 'mg' : '디카페인 제외') + '</span></button>' +
@@ -298,7 +303,7 @@ function vCal(){
     '<label>누구' + whoSel('who', '함께', ['함께','아내','남편']) + '</label><label>종류<select name="type"><option>병원</option><option>행정</option><option>준비</option><option>우리</option><option>기타</option></select></label>' +
     '<button class="btn">추가</button></form>', '가족 캘린더에 함께 등록');
   h += tabs('calp', [['next','다가오는 일정'],['past','지난 일정']]);
-  h += order.length ? order.map(function(k){ return card(+k.slice(0,4) + '년 ' + (+k.slice(5)) + '월', '<ul class="list">' + groups[k].map(function(e){ return evLi(e, true); }).join('') + '</ul>'); }).join('') : card(past ? '지난 일정' : '다가오는 일정', empty('일정 없음'));
+  h += order.length ? order.map(function(k){ return card(+k.slice(0,4) + '년 ' + (+k.slice(5)) + '월', '<ul class="list">' + groups[k].map(function(e){ return evLi(e, true); }).join('') + '</ul>'); }).join('') : card(past ? '지난 일정' : '다가오는 일정', emptyArt('cal', '덕봇이 일정표를 비워 두고 기다리는 중입니다.'));
   return h;
 }
 
@@ -315,7 +320,7 @@ function vRec(){
     '<label class="w2">사진·파일<input type="file" name="files" multiple accept="image/*,application/pdf"></label><button class="btn">저장</button></form>', '사진은 가족 드라이브에 저장');
   h += card('우리 기록', recs.length ? '<ul class="list recs">' + recs.map(function(r){
     var th = (r.photos || []).map(function(p){ return p.t && IMG[p.t] ? '<img alt="" src="' + IMG[p.t] + '">' : p.n ? '<span class="file">' + esc(p.n) + '</span>' : ''; }).join('');
-    return '<li><div class="t"><div>' + esc(r.text || r.type) + '</div><small>' + mdw(r.date) + ' · ' + esc(r.type) + (r.by ? ' · ' + esc(r.by) : '') + '</small>' + (th ? '<div class="thumbs">' + th + '</div>' : '') + '</div>' + delBtn('rdel', r.id) + '</li>'; }).join('') + '</ul>' : empty('아직 기록 없음'), recs.length + '건');
+    return '<li><div class="t"><div>' + esc(r.text || r.type) + '</div><small>' + mdw(r.date) + ' · ' + esc(r.type) + (r.by ? ' · ' + esc(r.by) : '') + '</small>' + (th ? '<div class="thumbs">' + th + '</div>' : '') + '</div>' + delBtn('rdel', r.id) + '</li>'; }).join('') + '</ul>' : emptyArt('album', '첫 기록을 남기면 덕봇이 앨범에 정리해 둡니다.'), recs.length + '건');
   return h;
 }
 
@@ -367,7 +372,7 @@ document.addEventListener('click', function(e){
   if (b.dataset.tab){ var t = b.dataset.tab.split(':'); SUB[t[0]] = t[1]; render(); return; }
   var id = b.dataset.id, T = ST.taste, a = b.dataset.act;
   var drop = function(arr){ return (arr || []).filter(function(x){ return x.id !== id; }); };
-  if (a === 'todo'){ ST.prep.todo = ST.prep.todo || {}; if (ST.prep.todo[id]) delete ST.prep.todo[id]; else ST.prep.todo[id] = true; save('prep'); render(); return; }
+  if (a === 'todo'){ ST.prep.todo = ST.prep.todo || {}; if (ST.prep.todo[id]) delete ST.prep.todo[id]; else { ST.prep.todo[id] = true; duckToast('기쁨', '해냈습니다! 하나 더 끝냈어요.'); } save('prep'); render(); return; }
   if (a === 'logout'){ api('logout').then(function(){ localStorage.removeItem('bb-token'); location.reload(); }); return; }
   if (!confirmDel(a)) return;
   if (a === 'evdel'){ ST.events = drop(ST.events); save('events'); }

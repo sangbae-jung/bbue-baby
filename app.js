@@ -1,9 +1,8 @@
-/* 쀼베이비 새 원본 1판 — 화면 코드 (깃허브 주소 · 저장 = 가족 Apps Script 창구 doPost) */
+/* 쀼베이비 새 원본 2판 — 화면 코드 (깃허브 주소 · 저장 = 가족 Apps Script 창구 doPost) */
 (function(){
 'use strict';
 var CFG = window.BB_CFG || {};
 var EXEC = CFG.exec || '';
-var OLD = CFG.old || '';                  // 옛 앱(16판) 주소 — 조리원·지원금·휴직·체크리스트 보관용
 var DEMO = !EXEC || /[?&]demo=1/.test(location.search);
 var $ = function(s, r){ return (r || document).querySelector(s); };
 var $$ = function(s, r){ return [].slice.call((r || document).querySelectorAll(s)); };
@@ -18,12 +17,20 @@ function add(d, n){ var x = new Date(d); x.setDate(x.getDate()+n); return x; }
 function diff(a, b){ return Math.round((pd(ymd(a)) - pd(ymd(b))) / 864e5); }
 var WD = ['일','월','화','수','목','금','토'];
 function md(d){ return (d.getMonth()+1) + '월 ' + d.getDate() + '일'; }
-function mdw(s){ var d = pd(s); return md(d) + ' (' + WD[d.getDay()] + ')'; }
-var TODAY = (function(){ var m = location.search.match(/[?&]today=(\d{4}-\d{2}-\d{2})/); return m ? pd(m[1]) : pd(ymd(new Date())); })();
-var T0 = ymd(TODAY);
+function mdw(s){ var d = pd(s); return (d.getFullYear() !== TODAY.getFullYear() ? d.getFullYear() + '년 ' : '') + md(d) + ' (' + WD[d.getDay()] + ')'; }
+function isD(s){ return /^\d{4}-\d{2}-\d{2}$/.test(s || ''); }
+var FIXED = (location.search.match(/[?&]today=(\d{4}-\d{2}-\d{2})/) || [])[1];   // 시험용 날짜 고정
+var TODAY = pd(FIXED || ymd(new Date())), T0 = ymd(TODAY);
+/* 자정이 지났으면 오늘 날짜를 바꿈. 쓰던 양식의 날짜는 손대지 않은 경우에만 함께 바꿈 */
+function tick(){
+  var n = FIXED || ymd(new Date()); if (n === T0) return false;
+  var o = T0; TODAY = pd(n); T0 = n;
+  Object.keys(DRAFT).map(function(k){ return DRAFT[k]; }).concat($$('#view form')).forEach(function(f){ $$('input[type=date]', f).forEach(function(e){ if (e.value === o && e.defaultValue === o){ e.value = n; e.defaultValue = n; } }); });
+  return true;
+}
 
 /* ---------- 상태 ---------- */
-var ST = null, BASE = {}, VIEW = 'home', SUB = {}, PENDING = 0;
+var ST = null, BASE = {}, VIEW = 'home', SUB = {}, DRAFT = {}, LOGIN = false;
 var ME = function(){ return localStorage.getItem('bb-me') || ''; };
 var OTHER = function(){ return ME() === '아내' ? '남편' : '아내'; };
 var SYNC_KEYS = ['settings','events','prep','health','story','taste','note','checklist','leave','requests'];
@@ -31,43 +38,108 @@ var SYNC_KEYS = ['settings','events','prep','health','story','taste','note','che
 /* ---------- 저장 창구 ---------- */
 function api(fn, args){
   if (DEMO) return Promise.resolve(demoApi(fn, args || {}));
-  return fetch(EXEC, {method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'},
+  var ac = new AbortController(), tm = setTimeout(function(){ ac.abort(); }, fn === 'recSave' ? 300000 : 45000);
+  return fetch(EXEC, {method:'POST', headers:{'Content-Type':'text/plain;charset=utf-8'}, signal: ac.signal,
     body: JSON.stringify({fn:fn, args:args || {}, token: localStorage.getItem('bb-token') || ''})})
     .then(function(r){ return r.json(); })
-    .then(function(r){ if (r && r.code === 'auth'){ localStorage.removeItem('bb-token'); showLogin(); throw new Error('auth'); } return r; });
+    .then(function(r){ clearTimeout(tm); if (r && r.code === 'auth'){ localStorage.removeItem('bb-token'); showLogin(); throw new Error('auth'); } return r; },
+          function(e){ clearTimeout(tm); throw e; });
 }
-function duckToast(mood, text){ var e = $('#toast'), img = duckImg(mood); e.innerHTML = (img ? '<img alt="" src="' + img.replace('.webp', '-face.webp') + '">' : '') + '<span>' + esc(text) + '</span>'; e.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(function(){ e.classList.remove('on'); }, 2400); }
-function toast(t){ var e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(function(){ e.classList.remove('on'); }, 2200); }
+function duckToast(mood, text){ var e = $('#toast'), img = duckImg(mood); e.innerHTML = (img ? '<img alt="" src="' + img.replace('.webp', '-face.webp') + '">' : '') + '<span>' + esc(text) + '</span>'; e.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(function(){ e.classList.remove('on'); }, 3200); }
+function toast(t){ var e = $('#toast'); e.textContent = t; e.classList.add('on'); clearTimeout(toast.t); toast.t = setTimeout(function(){ e.classList.remove('on'); }, 2800); }
 function setSync(t){ var e = $('#sync'); if (e) e.textContent = t; }
-/* 한 묶음 저장: 지금 값 + 마지막으로 받은 값(base) → 서버가 항목 단위로 합침 */
-var SAVE_T = {};
-function save(key){
-  clearTimeout(SAVE_T[key]); PENDING++; setSync('저장 중…');
-  SAVE_T[key] = setTimeout(function(){
-    api('put', {key:key, value: clone(ST[key]), by: ME(), base: clone(BASE[key])}).then(function(r){
-      PENDING--;
-      if (!r || r.ok === false){ setSync('저장 실패 · 다시 시도'); duckToast('미안', '죄송합니다, 저장하지 못했습니다. ' + (r && r.message || '')); return; }
-      if (r.merged !== undefined){ ST[key] = r.merged; }
-      BASE[key] = clone(ST[key]); ST.rev = r.rev; setSync('저장됨'); render();
-    }).catch(function(){ PENDING--; setSync('연결 끊김 · 자동 재시도'); duckToast('미안', '연결이 끊겼습니다. 잠시 뒤 다시 저장합니다.'); setTimeout(function(){ save(key); }, 8000); });
-  }, 600);
+
+/* 저장 규칙
+   1) 묶음마다 보내는 요청은 한 번에 하나
+   2) 응답을 기다리는 사이 고친 것이 있으면 화면을 덮지 않고, 방금 보낸 값을 새 기준값(BASE)으로 삼아 다시 보냄 → 합치기는 서버 담당
+   3) 상대 변경은 저장 중이 아닌 묶음에만 적용. 빠진 변경이 있으면(STALE) 다시 받음
+   4) 다시 그릴 때 쓰던 양식(DRAFT)은 그대로 옮김 */
+var SAVE_T = {}, DIRTY = {}, BUSY = {}, TRY = {}, FAIL = {}, SEQ = {}, STALE = false, LOADING = null;
+function working(){ return Object.keys(DIRTY).some(function(k){ return !FAIL[k]; }) || Object.keys(BUSY).length > 0; }
+function idle(){ if (!working()) setSync(Object.keys(FAIL).length ? '저장 못 한 내용 있음' : '저장됨'); }
+function save(key){ DIRTY[key] = true; SEQ[key] = (SEQ[key] || 0) + 1; TRY[key] = 0; delete FAIL[key]; bar(); setSync('저장 중…'); later(key, 600); }
+function later(key, ms){ clearTimeout(SAVE_T[key]); SAVE_T[key] = setTimeout(function(){ send(key); }, ms); }
+function seen(r){ if (!r || !r.rev || !ST) return; if (r.rev !== ST.rev + 1) STALE = true; ST.rev = Math.max(ST.rev, r.rev); }
+function send(key){
+  if (BUSY[key] || !DIRTY[key] || LOGIN || !ST) return;
+  var sent = clone(ST[key]); BUSY[key] = true; delete DIRTY[key];
+  api('put', {key:key, value:sent, by:ME(), base:clone(BASE[key])}).then(function(r){
+    delete BUSY[key];
+    if (!r || r.ok === false) return failed(key, r && r.message, 2);
+    TRY[key] = 0; SEQ[key]++; seen(r);
+    if (DIRTY[key]){ BASE[key] = sent; send(key); return; }
+    if (r.merged !== undefined) ST[key] = r.merged;
+    BASE[key] = clone(ST[key]); norm(); idle(); paint();
+    if (STALE && !working()) load().catch(function(){});
+  }).catch(function(e){ delete BUSY[key]; if (e && e.message === 'auth'){ DIRTY[key] = true; return; } failed(key, '', 5); });
+}
+/* 실패: 몇 번 자동으로 다시 보내고, 그래도 안 되면 본인이 고르게 함 */
+function failed(key, msg, max){
+  DIRTY[key] = true; TRY[key] = (TRY[key] || 0) + 1;
+  if (TRY[key] <= max){ setSync('저장 대기 · 자동으로 다시 보냄'); if (TRY[key] === 1) duckToast('미안', '아직 저장하지 못했습니다. 자동으로 다시 보내겠습니다.'); later(key, Math.min(60000, 4000 * Math.pow(2, TRY[key]))); return; }
+  FAIL[key] = msg || '인터넷 연결을 확인해 주세요.'; idle(); bar();
+}
+function bar(){
+  var e = $('#savebar'), k = Object.keys(FAIL); if (!e) return;
+  e.hidden = !k.length;
+  if (k.length) $('#toast').classList.remove('on');
+  e.innerHTML = k.length ? '<p><b>저장하지 못한 내용이 있습니다.</b><br>' + esc(FAIL[k[0]]) + '</p><button class="btn sm" data-act="retry">다시 저장</button><button class="btn sm" data-act="discard">버리기</button>' : '';
+}
+function retryAll(){ FAIL = {}; bar(); Object.keys(DIRTY).forEach(function(k){ TRY[k] = 0; setSync('저장 중…'); later(k, 0); }); }
+
+function norm(){
+  ST.settings = ST.settings || {};
+  ST.taste = ST.taste || {}; ['coffee','foods','weekend','videos','dreams'].forEach(function(k){ ST.taste[k] = ST.taste[k] || []; });
+  ST.taste.rest = ST.taste.rest || {}; ST.taste.car = ST.taste.car || {};
+  ST.note = ST.note || {items:[]}; ST.health = ST.health || {items:[]}; ST.story = ST.story || {chapters:[]};
+  ST.prep = ST.prep || {starts:[], plen:5, todo:{}}; ST.events = ST.events || [];
 }
 function load(){
-  return api('state').then(function(st){
-    if (!st || st.ok === false) return;
-    ST = st; BASE = {}; SYNC_KEYS.forEach(function(k){ BASE[k] = clone(st[k]); });
-    ST.taste = ST.taste || {}; ['coffee','foods','weekend','videos','dreams'].forEach(function(k){ ST.taste[k] = ST.taste[k] || []; });
-    ST.taste.rest = ST.taste.rest || {}; ST.taste.car = ST.taste.car || {};
-    ST.note = ST.note || {items:[]}; ST.health = ST.health || {items:[]}; ST.story = ST.story || {chapters:[]};
-    ST.prep = ST.prep || {starts:[], plen:5, todo:{}}; ST.events = ST.events || [];
-    render(); setSync('최신');
-    if (!DEMO && !PRIV.todo) api('content').then(function(r){ if (r && r.content){ applyPriv(r.content); render(); } }).catch(function(){});
+  if (LOADING) return LOADING;
+  var seq = clone(SEQ) || {}, rs = RECSEQ;
+  LOADING = api('state').then(function(st){
+    LOADING = null;
+    if (!st || st.ok === false) throw new Error(st && st.message || 'state');
+    STALE = false;
+    if (!ST){ ST = st; SYNC_KEYS.forEach(function(k){ BASE[k] = clone(st[k]); }); }
+    else {
+      Object.keys(st).forEach(function(k){
+        if (DIRTY[k] || BUSY[k]) return;                                   // 저장 중인 묶음은 그대로 → 서버가 합침
+        if ((SEQ[k] || 0) !== (seq[k] || 0)){ STALE = true; return; }        // 받는 사이 저장된 묶음 → 다시 받기
+        if (k === 'records' && rs !== RECSEQ){ STALE = true; return; }
+        ST[k] = st[k]; if (SYNC_KEYS.indexOf(k) >= 0) BASE[k] = clone(st[k]);
+      });
+    }
+    norm(); if (!working() && !RECBUSY && !Object.keys(FAIL).length) setSync('최신');
+    if (!ME() && !DEMO){ showWho(); return; }
+    paint();
+    if (!DEMO && !PRIV.todo) api('content').then(function(r){ if (r && r.content){ PRIV = r.content; paint(); } }).catch(function(){});
+  }).catch(function(e){ LOADING = null; throw e; });
+  return LOADING;
+}
+/* 첫 연결: 안 되면 안내를 보이고 5·10·30초 간격으로, 신호가 돌아오면 바로 다시 시도 */
+var BOOT_T, BOOT_N = 0;
+function boot(){
+  clearTimeout(BOOT_T); if (ST || LOGIN) return;
+  setSync('연결 중…');
+  load().then(function(){ BOOT_N = 0; }).catch(function(e){
+    if (LOGIN || ST || e && e.message === 'auth') return;
+    setSync('연결 안 됨');
+    $('#view').innerHTML = '<section class="card login"><h2>아직 연결하지 못했습니다</h2><p>신호가 돌아오면 자동으로 다시 연결합니다.</p><button class="btn" data-act="boot">지금 다시 시도</button></section>';
+    BOOT_T = setTimeout(boot, [5000, 10000, 30000][Math.min(2, BOOT_N++)]);
   });
 }
-setInterval(function(){
-  if (!ST || PENDING || document.hidden || $('.sheet.on') || document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)) return;
-  api('rev').then(function(r){ if (r && r.rev && r.rev !== ST.rev) load(); }).catch(function(){});
-}, 30000);
+function check(){
+  if (document.hidden || LOGIN) return;
+  if (!ST){ if (!DEMO) boot(); return; }
+  if (tick()) paint();
+  if (DEMO) return;
+  if (STALE){ load().catch(function(){}); return; }
+  api('rev').then(function(r){ if (r && r.rev && r.rev !== ST.rev) return load(); }).catch(function(){});
+}
+setInterval(check, 30000);
+document.addEventListener('visibilitychange', function(){ if (!document.hidden) check(); });
+window.addEventListener('online', function(){ if (ST) retryAll(); check(); });
 
 /* ---------- 임신 준비 할 일 ---------- */
 var TODO = [
@@ -81,55 +153,66 @@ var TODO = [
   ['p12','부부','치과 검진·치료 미리 받기','임신 중 치료 부담 줄이기']]],
  ['필요할 때', [
   ['p13','부부','난임 진단 시 난임부부 시술비 지원','체외수정 20회·인공수정 5회 · 보건소·정부24'],
-  ['p14','아내','난임치료휴가','연 6일 · 최초 2일 유급 · 고용24 급여'],
+  ['p14','아내','난임치료휴가','연 6일 · 최초 4일 유급(2026-11-27부터) · 급여 지원은 중소기업 등 · 고용24'],
   ['p15','부부','화성시 한방 난임치료','3개월 한약 · 180만원 한도 · 양방 지원과 6개월 중복 불가']]]];
 var TODO_FLAT = [].concat.apply([], TODO.map(function(g){ return g[1]; }));
-var PRIV = {};   // 로그인 뒤 가족 저장 창구에서 받는 비공개 내용(공개 저장소에 올리지 않음)
-function applyPriv(c){ PRIV = c || {}; if (PRIV.todo){ TODO = PRIV.todo.concat(TODO.filter(function(g){ return !PRIV.todo.some(function(h){ return h[0] === g[0]; }); })); TODO_FLAT = [].concat.apply([], TODO.map(function(g){ return g[1]; })); } }
+var PRIV = {};   // 로그인 뒤 가족 저장 창구에서 받는 내용(공개 저장소에 올리지 않음)
+function privTodo(){ return [].concat.apply([], (PRIV.todo || []).map(function(g){ return g[1]; })); }
+function privDate(){ return PRIV.recKey ? ST.health[PRIV.recKey] || '' : ''; }
+function privDues(){ var b = privDate(); return b ? (PRIV.recDue || []).map(function(r){ var d = add(pd(b), r[1]); return {t:r[0], d:d, left:diff(d, TODAY), done: !!(ST.prep.todo || {})[r[2]]}; }) : []; }
 
 /* ---------- 주기 ---------- */
+/* 평균 주기: 최근 간격 중 21~45일이면서 가운뎃값의 1.5배를 넘지 않는 것만(기록을 빠뜨린 달 제외) */
+function avgCycle(starts, def){
+  var g = [], i; for (i = 1; i < starts.length; i++){ var n = diff(pd(starts[i]), pd(starts[i-1])); if (n >= 21 && n <= 45) g.push(n); }
+  g = g.slice(-3); if (g.length < 2) return def;
+  var m = g.slice().sort(function(a,b){ return a - b; })[Math.floor((g.length - 1) / 2)]; g = g.filter(function(x){ return x <= m * 1.5; });
+  return Math.round(g.reduce(function(a,b){ return a + b; }, 0) / g.length);
+}
 function cycleInfo(){
-  var starts = (ST.prep.starts || []).slice().sort(), plen = ST.prep.plen || 5, cyc = ST.settings.cycle || 28;
-  if (starts.length >= 3){
-    var g = [], s = starts.slice(-4);
-    for (var i=1;i<s.length;i++) g.push(diff(pd(s[i]), pd(s[i-1])));
-    var avg = Math.round(g.reduce(function(a,b){return a+b;},0)/g.length);
-    if (avg >= 21 && avg <= 45) cyc = avg;
-  }
+  var starts = (ST.prep.starts || []).filter(function(d){ return isD(d) && d <= T0; }).sort(), plen = ST.prep.plen || 5, cyc = avgCycle(starts, ST.settings.cycle || 28);
   if (!starts.length) return {none:true, cyc:cyc};
-  var last = pd(starts[starts.length-1]);
-  while (diff(TODAY, add(last, cyc)) >= 0) last = add(last, cyc);
-  var next = add(last, cyc), ov = add(next, -14), fs = add(ov, -5), fe = add(ov, 1);
-  var day = diff(TODAY, last) + 1, s2;
-  if (day <= plen) s2 = {big:'생리', lbl:'생리 ' + day + '일째'};
-  else if (diff(TODAY, fs) >= 0 && diff(fe, TODAY) >= 0) s2 = {big: diff(TODAY, ov) === 0 ? '배란' : '가임', lbl: diff(TODAY, ov) === 0 ? '오늘 배란 예정일' : '가임기 ' + (diff(TODAY, fs)+1) + '일째', fer:true};
-  else if (diff(fs, TODAY) > 0) s2 = {big:'D-' + diff(fs, TODAY), lbl:'가임기 시작까지'};
+  var H = ST.health || {}, hold = !!(H.tryFrom && H.tryFrom > T0) || !!(privDate() && !H.recDone && !H.tryFrom);   // 가능일 전에는 가임기·배란 표시 없음
+  var last = pd(starts[starts.length-1]), next = add(last, cyc), ov = add(next, -14), fs = add(ov, -5), fe = add(ov, 1);
+  var day = diff(TODAY, last) + 1, late = diff(TODAY, next), s2;
+  if (late > 14) s2 = {big: (day - 1) + '일', lbl:'마지막 기록 뒤 지난 날', late:true, old:true};
+  else if (late >= 0) s2 = {big: late ? '+' + late + '일' : '예정일', lbl: late ? '예정일에서 ' + late + '일 지남' : '오늘이 생리 예정일', late:true};
+  else if (day <= plen) s2 = {big:'생리', lbl:'생리 ' + day + '일째'};
+  else if (!hold && diff(TODAY, fs) >= 0 && diff(fe, TODAY) >= 0) s2 = {big: diff(TODAY, ov) === 0 ? '배란' : '가임', lbl: diff(TODAY, ov) === 0 ? '오늘 배란 예정일' : '가임기 ' + (diff(TODAY, fs)+1) + '일째', fer:true};
+  else if (!hold && diff(fs, TODAY) > 0) s2 = {big:'D-' + diff(fs, TODAY), lbl:'가임기 시작까지'};
   else s2 = {big:'D-' + diff(next, TODAY), lbl:'다음 생리 예정까지'};
-  return {last:last, next:next, ov:ov, fs:fs, fe:fe, plen:plen, cyc:cyc, s:s2};
+  return {last:last, next:next, ov:ov, fs:fs, fe:fe, plen:plen, cyc:cyc, s:s2, hold:hold};
+}
+function cycHtml(cy, n){
+  if (cy.none) return empty('생리 시작일을 넣으면 다음 예정일을 알려 드립니다.') + '<button class="btn ghost wide" data-go="prep:cycle">시작일 넣기</button>';
+  var l2 = cy.s.old ? '마지막 시작일 ' + mdw(ymd(cy.last)) : cy.s.late ? '예정일 ' + md(cy.next) + ' · 며칠씩 달라질 수 있습니다' :
+    '다음 생리 ' + md(cy.next) + (cy.hold ? '' : ' · 배란 예정 ' + md(cy.ov) + (n > 14 ? ' · 가임기 ' + md(cy.fs) + '~' + md(cy.fe) : '')) + ' · 주기 ' + cy.cyc + '일';
+  return '<button class="cyc" data-go="prep:cycle"><span class="big">' + esc(cy.s.big) + '</span><span class="lbl">' + esc(cy.s.lbl) + '</span><span class="lbl2">' + l2 + '</span></button>' +
+    (cy.s.late ? '<div class="acts"><button class="btn" data-act="startnow">오늘 시작했어요</button>' + (n > 14 ? '' : '<button class="btn ghost" data-go="prep:cycle">다른 날 시작했어요</button>') + '</div>' : stripHtml(cy, n));
 }
 function stripHtml(cy, n){
   var h = '';
   for (var i=0;i<n;i++){
     var d = add(TODAY, i), c = '';
     var inPer = diff(d, cy.last) >= 0 && diff(d, cy.last) < cy.plen || diff(d, cy.next) >= 0 && diff(d, cy.next) < cy.plen;
-    if (inPer) c = 'per'; else if (diff(d, cy.ov) === 0) c = 'ov'; else if (diff(d, cy.fs) >= 0 && diff(cy.fe, d) >= 0) c = 'fer';
+    if (inPer) c = 'per'; else if (cy.hold) c = ''; else if (diff(d, cy.ov) === 0) c = 'ov'; else if (diff(d, cy.fs) >= 0 && diff(cy.fe, d) >= 0) c = 'fer';
     h += '<i class="' + c + (i === 0 ? ' today' : '') + '" title="' + md(d) + '">' + d.getDate() + '</i>';
   }
   return '<div class="strip" aria-label="앞으로 ' + n + '일">' + h + '</div>' +
-    '<div class="legend"><span><b class="lg-per"></b>생리</span><span><b class="lg-fer"></b>가임기</span><span><b class="lg-ov"></b>배란 예정</span><span>테두리 = 오늘</span></div>';
+    '<div class="legend"><span><b class="lg-per"></b>생리</span>' + (cy.hold ? '' : '<span><b class="lg-fer"></b>가임기</span><span><b class="lg-ov"></b>배란 예정</span>') + '<span>테두리 = 오늘</span></div>';
 }
 
 /* ---------- 단계 · 두리 성장 ---------- */
 function dueDate(){
   var s = ST.settings;
+  if (s.stage !== 'preg') return '';
   if (s.dueOn && s.dueFix) return s.dueFix;
-  if (s.lmp) return ymd(add(pd(s.lmp), 280 + ((s.cycle || 28) - 28)));
-  return s.due || '';
+  return s.lmp ? ymd(add(pd(s.lmp), 280 + ((s.cycle || 28) - 28))) : '';
 }
 function growth(){
   var s = ST.settings, art = (CFG.art && CFG.art.grow) || [];
   var pick = function(i, t, sub){ return {src: art[i-1] || '', title: t, sub: sub}; };
-  if (s.birth){
+  if (s.stage === 'preg' && s.birth){
     var days = diff(TODAY, pd(s.birth));
     if (days < 0) return pick(7, '곧 만나요', '');
     if (days < 30) return pick(8, '두리를 만난 날', '태어난 지 ' + (days+1) + '일');
@@ -142,6 +225,7 @@ function growth(){
     var map = [[2,2,'새싹 두리'],[3,3,'꽃 두리'],[5,4,'풋두리'],[7,5,'자라는 두리'],[9,6,'익어 가는 두리'],[99,7,'잘 익은 두리']];
     for (var k=0;k<map.length;k++) if (mon <= map[k][0]) return pick(map[k][1], map[k][2], (ST.settings.nick ? ST.settings.nick + ' · ' : '') + '임신 ' + w + '주');
   }
+  if (s.stage === 'preg') return pick(2, '새싹 두리', '「더보기 → 설정」에 날짜를 넣으면 주수가 보입니다');
   return pick(1, '씨앗 두리', '함께 준비하는 시간');
 }
 function duckImg(mood){ var a = CFG.art && CFG.art.duckAll || {}; return a[mood] || a['기본'] || ''; }
@@ -164,39 +248,45 @@ function curTab(name, def){ return SUB[name] || def; }
 function empty(t){ return '<div class="empty">' + esc(t) + '</div>'; }
 function whoSel(name, val, opts){ opts = opts || ['아내','남편']; return '<select name="' + name + '">' + opts.map(function(o){ return '<option' + (o === val ? ' selected' : '') + '>' + o + '</option>'; }).join('') + '</select>'; }
 function delBtn(act, id){ return '<button class="x" data-act="' + act + '" data-id="' + esc(id) + '" aria-label="삭제">✕</button>'; }
+function shown(e){ return evLi(e, false); }
 
 /* ---------- 홈 ---------- */
 function vHome(){
-  var cy = cycleInfo(), g = growth(), done = ST.prep.todo || {};
+  var preg = ST.settings.stage === 'preg', cy = preg ? {} : cycleInfo(), g = growth(), done = ST.prep.todo || {};
   var todos = TODO_FLAT.filter(function(t){ return !done[t[0]]; }).slice(0, 3);
   var doneN = TODO_FLAT.filter(function(t){ return done[t[0]]; }).length;
   var evs = upcoming(14).slice(0, 4);
   var note = (ST.note.items || []).filter(function(x){ return ME() ? x.from === OTHER() : true; }).sort(function(a,b){ return b.at - a.at; })[0];
   var cups = todayCups();
-  var bl = evs.length && evs[0].date === T0 ? '오늘 「' + evs[0].title + '」 일정이 있습니다.'
-    : cy.s && cy.s.fer ? '가임기입니다. 무리한 일정은 덜어 두었습니다.'
+  var bl = evs.length && evs[0].date === T0 ? '오늘 「' + evs[0].title + '」 일정이 있습니다.' + (evs[0].type === '병원' ? ' 천천히 다녀오십시오.' : '')
+    : cy.s && cy.s.fer ? '가임기입니다. 두 분 편한 대로 보내시면 됩니다.'
     : todos.length ? '오늘 챙길 일이 ' + todos.length + '가지 있습니다.' : '오늘은 챙길 일이 없습니다. 편히 쉬세요.';
-  var cycBody = cy.none ? empty('「준비 → 주기」에서 생리 시작일을 넣으면 여기에 보입니다.')
-    : '<div class="cyc"><div class="big">' + esc(cy.s.big) + '</div><div class="lbl">' + esc(cy.s.lbl) + '</div>' +
-      '<div class="lbl2">다음 생리 ' + md(cy.next) + ' · 배란 예정 ' + md(cy.ov) + ' · 주기 ' + cy.cyc + '일</div></div>' + stripHtml(cy, 14);
+  var soon = privDues().filter(function(x){ return !x.done && x.left >= 0 && x.left <= 7; });
   return '<div class="home"><div class="colA">' +
     '<figure class="cover">' + (g.src ? '<img alt="' + esc(g.title) + ' 그림" src="' + g.src + '">' : '') +
       '<figcaption class="cap"><b>' + esc(g.title) + '</b><span>' + esc(g.sub) + '</span></figcaption></figure>' +
     '<div class="credit">그림: Gemini 생성</div>' +
-    card('주기 상태', cycBody, md(TODAY) + ' ' + WD[TODAY.getDay()] + '요일') +
+    card(preg ? '오늘' : '주기 상태', preg ? pregHtml() : cycHtml(cy, 14), md(TODAY) + ' ' + WD[TODAY.getDay()] + '요일') +
   '</div><div class="colB">' +
     card('오늘 할 일 · 일정',
       (todos.length ? '<ul class="list">' + todos.map(todoLi).join('') + '</ul>' : empty('남은 준비 할 일이 없습니다.')) +
-      '<h3>다가오는 일정<small>2주</small></h3>' + (evs.length ? '<ul class="list">' + evs.map(evLi).join('') + '</ul>' : empty('2주 안에 일정이 없습니다.')),
+      (soon.length ? '<ul class="list">' + soon.map(dueLi).join('') + '</ul>' : '') +
+      '<h3>다가오는 일정<small>2주</small></h3>' + (evs.length ? '<ul class="list">' + evs.map(shown).join('') + '</ul>' : empty('2주 안에 일정이 없습니다.')),
       '할 일 ' + doneN + '/' + TODO_FLAT.length) +
-    butler(bl, evs.length && evs[0].date === T0 ? '놀람' : cy.s && cy.s.fer ? '생각' : !todos.length ? '졸림' : '기본') +
-    (note ? '<button class="note" data-go="more:note"><q>' + esc(note.text) + '</q><small>' + note.from + ' → ' + (note.from === '아내' ? '남편' : '아내') + '</small></button>' : '') +
+    butler(bl, evs.length && evs[0].date === T0 ? (evs[0].type === '병원' ? '기본' : '놀람') : cy.s && cy.s.fer ? '생각' : !todos.length ? '졸림' : '기본') +
+    (note ? '<button class="note" data-go="more:note"><q>' + esc(note.text) + '</q><small>' + note.from + ' → ' + (note.from === '아내' ? '남편' : '아내') + '</small></button>' : '<button class="note" data-go="more:note"><small>' + (ME() ? OTHER() + '에게 ' : '') + '한마디 남기기</small></button>') +
     '<div class="row2">' +
       '<button class="card mini" data-go="taste:coffee"><span>오늘의 한 잔</span><b>' + cups.n + '잔</b><span>' + (cups.mg ? '카페인 약 ' + cups.mg + 'mg' : '디카페인 제외') + '</span></button>' +
       '<button class="card mini" data-go="prep:todo"><span>' + ripe(doneN).name + '</span><b>' + doneN + ' / ' + TODO_FLAT.length + '</b><div class="grow"><i style="width:' + Math.round(doneN / TODO_FLAT.length * 100) + '%"></i></div></button>' +
     '</div>' +
   '</div></div>';
 }
+function pregHtml(){
+  var b = ST.settings.birth, d = dueDate(), n = b ? diff(TODAY, pd(b)) + 1 : d ? diff(pd(d), TODAY) : null;
+  if (n === null) return empty('「더보기 → 설정」에 날짜를 넣으면 여기에 보입니다.');
+  return '<div class="cyc"><span class="big">' + (b ? n + '일' : n > 0 ? 'D-' + n : n === 0 ? '예정일' : '+' + -n + '일') + '</span><span class="lbl">' + (b ? '만난 지' : n >= 0 ? '만날 날까지' : '예정일에서 지난 날') + '</span><span class="lbl2">' + (b ? '태어난 날 ' + mdw(b) : '예정일 ' + mdw(d)) + '</span></div>';
+}
+function dueLi(x){ return '<li><div class="t"><div>' + esc(x.t) + '</div><small>' + mdw(ymd(x.d)) + '까지 · ' + (x.left ? x.left + '일 남음' : '오늘까지') + '</small></div></li>'; }
 function ripe(n){ return n <= 3 ? {name:'풋두리'} : n <= 6 ? {name:'두리가 자라는 중'} : n <= 10 ? {name:'두리가 익는 중'} : n <= 14 ? {name:'잘 익은 두리'} : {name:'말랑 두리'}; }
 function todoLi(t){
   var on = !!(ST.prep.todo || {})[t[0]];
@@ -220,15 +310,15 @@ function todayCups(){
 
 /* ---------- 준비 ---------- */
 function vPrep(){
-  var t = curTab('prep', 'cycle'), h = tabs('prep', [['cycle','주기'],['todo','할 일'],['health','건강 기록']].concat(PRIV.recovery ? [['rec','회복']] : []));
+  var t = curTab('prep', 'cycle'), h = tabs('prep', [['cycle','주기'],['todo','할 일'],['health','건강 기록']].concat(PRIV.recovery ? [['rec', PRIV.recTitle || '기록']] : []));
   if (t === 'cycle'){
     var cy = cycleInfo(), st = (ST.prep.starts || []).slice().sort().reverse();
-    h += card('주기 상태', cy.none ? empty('생리 시작일을 넣어 주세요.') :
-      '<div class="cyc"><div class="big">' + esc(cy.s.big) + '</div><div class="lbl">' + esc(cy.s.lbl) + '</div><div class="lbl2">다음 생리 ' + md(cy.next) + ' · 배란 예정 ' + md(cy.ov) + ' · 가임기 ' + md(cy.fs) + '~' + md(cy.fe) + '</div></div>' + stripHtml(cy, 28));
+    h += card('주기 상태', cycHtml(cy, 28));
+    if (cy.hold) h += '<p class="fine">「' + esc(PRIV.recLabels ? PRIV.recLabels[1] : '가능일') + '」 전이라 가임기·배란일은 표시하지 않습니다.</p>';
     h += card('생리 시작일 기록',
-      '<form class="frm" data-form="start"><label>시작일<input type="date" name="d" value="' + T0 + '" required></label><button class="btn">추가</button></form>' +
+      '<form class="frm" data-form="start"><label>시작일<input type="date" name="d" value="' + T0 + '" max="' + T0 + '" required></label><button class="btn">추가</button></form>' +
       '<form class="frm" data-form="plen"><label>생리 기간(일)<input type="number" name="v" min="2" max="10" value="' + (ST.prep.plen || 5) + '"></label><label>기본 주기(일)<input type="number" name="c" min="21" max="45" value="' + (ST.settings.cycle || 28) + '"></label><button class="btn ghost">저장</button></form>' +
-      (st.length ? '<ul class="list">' + st.map(function(d, i){ var nx = st[i-1]; return '<li><div class="t"><div>' + mdw(d) + '</div>' + (i < st.length - 1 ? '<small>이전 주기 ' + diff(pd(d), pd(st[i+1])) + '일</small>' : '') + '</div>' + delBtn('startdel', d) + '</li>'; }).join('') + '</ul>' : empty('기록 없음')),
+      (st.length ? '<ul class="list">' + st.map(function(d, i){ return '<li><div class="t"><div>' + mdw(d) + '</div>' + (i < st.length - 1 ? (function(n){ return '<small>이전 주기 ' + n + '일' + (n > 45 ? ' · 빠진 달이 있는지 확인(평균에서 제외)' : '') + '</small>'; })(diff(pd(d), pd(st[i+1]))) : '') + '</div>' + delBtn('startdel', d) + '</li>'; }).join('') + '</ul>' : empty('기록 없음')),
       '최근 3회 평균으로 주기 계산');
     h += '<p class="fine">가임기·배란 예정일은 생리 시작일로 계산한 추정치. 정확한 판단은 진료 기준.</p>';
   } else if (t === 'todo'){
@@ -242,23 +332,24 @@ function vPrep(){
       '<form class="frm" data-form="health"><label>누구<select name="who"><option>아내</option><option>남편</option></select></label>' +
       '<label>날짜<input type="date" name="date" value="' + T0 + '" required></label>' +
       '<label>종류<select name="kind"><option>진료</option><option>검사</option><option>수치</option><option>복약</option><option>메모</option></select></label>' +
-      '<label class="w2">제목<input name="title" maxlength="80" placeholder="예: 추적 진료" required></label>' +
-      '<label>수치<input name="val" inputmode="decimal" placeholder="선택"></label><label>단위<input name="unit" maxlength="12" placeholder="선택"></label>' +
+      '<label class="w2">제목<input name="title" maxlength="80" placeholder="예: 정기 진료" required></label>' +
+      '<label>수치<input name="val" maxlength="10" placeholder="36.5 · 120/80"></label><label>단위<input name="unit" maxlength="12" placeholder="선택"></label>' +
       '<label class="w2">메모<input name="memo" maxlength="300"></label><button class="btn">추가</button></form>', '가족 시트에만 저장');
     h += card('건강 기록', items.length ? '<ul class="list">' + items.map(function(x){
       return '<li><div class="t"><div>' + esc(x.title) + (x.val !== '' ? ' · <b>' + esc(x.val) + esc(x.unit) + '</b>' : '') + '</div><small>' + mdw(x.date) + ' · ' + esc(x.kind) + (x.memo ? ' · ' + esc(x.memo) : '') + '</small></div><span class="who">' + x.who + '</span>' + delBtn('hdel', x.id) + '</li>'; }).join('') + '</ul>' : empty('기록 없음'), items.length + '건');
   } else {
-    var H = ST.health;
-    h += card(PRIV.recTitle || '회복', '<form class="frm" data-form="recovery">' +
-      '<label>기준일<input type="date" name="lossDate" value="' + esc(H.lossDate || '') + '"></label>' +
-      '<label>다시 시도 가능일<input type="date" name="tryFrom" value="' + esc(H.tryFrom || '') + '"></label>' +
-      '<label class="ck"><input type="checkbox" name="recDone"' + (H.recDone ? ' checked' : '') + '> 회복 진료 마침</label><button class="btn">저장</button></form>' +
-      (H.lossDate && PRIV.recDue ? '<ul class="list">' + PRIV.recDue.map(function(r){ return '<li><div class="t"><div>' + esc(r[0]) + '</div><small>' + mdw(ymd(add(pd(H.lossDate), r[1]))) + '까지</small></div></li>'; }).join('') + '</ul>' : ''));
-    h += card('제도 안내', '<p class="fine">' + esc(PRIV.recInfo || '정부 원문 기준 제도 안내는 옛 앱 「임신 준비 → 제도」에 보관 중.') + '</p>' + oldLink());
+    var H = ST.health, L = PRIV.recLabels || ['기준일','가능일','마침'], dues = privDues(), past = dues.filter(function(x){ return x.left < 0; }), rest = dues.filter(function(x){ return x.left >= 0; });
+    h += card(PRIV.recTitle || '기록', '<form class="frm" data-form="recovery">' +
+      '<label>' + esc(L[0]) + '<input type="date" name="d0" value="' + esc(privDate()) + '"></label>' +
+      '<label>' + esc(L[1]) + '<input type="date" name="tryFrom" value="' + esc(H.tryFrom || '') + '"></label>' +
+      '<label class="ck"><input type="checkbox" name="recDone"' + (H.recDone ? ' checked' : '') + '> ' + esc(L[2]) + '</label><button class="btn">저장</button></form>' +
+      (rest.length ? '<ul class="list">' + rest.map(dueLi).join('') + '</ul>' : '') +
+      (past.length ? '<details><summary>지난 기한 ' + past.length + '건</summary><ul class="list">' + past.map(function(x){ return '<li><div class="t"><div>' + esc(x.t) + '</div><small>' + mdw(ymd(x.d)) + '까지였음</small></div></li>'; }).join('') + '</ul></details>' : ''));
+    SUB.full = true; (PRIV.todo || []).forEach(function(g){ h += card('확인할 일', '<ul class="list">' + g[1].map(todoLi).join('') + '</ul>'); }); SUB.full = false;
+    h += card('제도 안내', '<p class="fine">' + esc(PRIV.recInfo || '') + '</p>');
   }
   return h;
 }
-function oldLink(){ return OLD ? '<a class="btn ghost" href="' + esc(OLD) + '" target="_blank" rel="noopener">옛 앱에서 열기</a>' : ''; }
 
 /* ---------- 취향 ---------- */
 function vTaste(){
@@ -279,10 +370,10 @@ function vTaste(){
     h += card('먹고 싶은 것', '<form class="frm" data-form="food"><label class="w2">이름<input name="name" maxlength="30" placeholder="예: 탕수육" required></label><label>누구' + whoSel('who', '둘 다', ['둘 다','아내','남편']) + '</label><label class="w2">메모<input name="note" maxlength="80" placeholder="예: 부먹"></label><button class="btn">추가</button></form>' +
       listOf(T.foods, function(x){ return '<div class="t"><div>' + esc(x.name) + '</div><small>' + esc(x.who) + (x.note ? ' · ' + esc(x.note) : '') + (x.eats && x.eats.length ? ' · 먹은 날 ' + x.eats.length + '번 · 최근 ' + md(pd(x.eats[x.eats.length-1])) : '') + '</small></div><button class="btn sm" data-act="ate" data-id="' + x.id + '">오늘 먹음</button>' + delBtn('fdel', x.id); }));
   } else if (t === 'weekend'){
-    h += card('주말의 우리', '<form class="frm" data-form="weekend"><label>날짜<input type="date" name="date" value="' + T0 + '"></label><label>종류<select name="kind"><option>산책</option><option>등산</option><option>테니스</option><option>카페</option><option>드라이브</option><option>기타</option></select></label><label class="w2">장소<input name="place" maxlength="40" placeholder="예: 호수정감 카페"></label><label class="ck"><input type="checkbox" name="plan"> 일정에도 넣기</label><button class="btn">추가</button></form>' +
+    h += card('주말의 우리', '<form class="frm" data-form="weekend"><label>날짜<input type="date" name="date" value="' + T0 + '" required></label><label>종류<select name="kind"><option>산책</option><option>등산</option><option>테니스</option><option>카페</option><option>드라이브</option><option>기타</option></select></label><label class="w2">장소<input name="place" maxlength="40" placeholder="예: 호수정감 카페"></label><label class="ck"><input type="checkbox" name="plan"> 일정에도 넣기</label><button class="btn">추가</button></form>' +
       listOf((T.weekend || []).slice().sort(function(a,b){ return a.date < b.date ? 1 : -1; }), function(x){ return '<div class="t"><div>' + esc(x.place || x.kind) + '</div><small>' + mdw(x.date) + ' · ' + esc(x.kind) + '</small></div>' + delBtn('wdel', x.id); }));
   } else {
-    h += card('같이 볼 영상', '<form class="frm" data-form="video"><label class="w2">제목<input name="title" maxlength="80" required></label><label class="w2">주소<input name="url" type="url" placeholder="https://"></label><button class="btn">추가</button></form>' +
+    h += card('같이 볼 영상', '<form class="frm" data-form="video"><label class="w2">제목<input name="title" maxlength="80" required></label><label class="w2">주소<input name="url" inputmode="url" maxlength="300" placeholder="주소 붙여넣기(선택)"></label><button class="btn">추가</button></form>' +
       listOf(T.videos, function(x){ return '<button class="chk" aria-pressed="' + !!x.done + '" aria-label="다 봄" data-act="vdone" data-id="' + x.id + '"></button><div class="t"><div' + (x.done ? ' class="done"' : '') + '>' + (x.url ? '<a href="' + esc(x.url) + '" target="_blank" rel="noopener">' + esc(x.title) + '</a>' : esc(x.title)) + '</div></div>' + delBtn('vdel', x.id); }));
     h += card('언젠가 셋이서', '<form class="frm" data-form="dream"><label class="w2">하고 싶은 것<input name="title" maxlength="60" placeholder="예: 뉴욕 맨해튼 산책" required></label><button class="btn">추가</button></form>' +
       listOf(T.dreams, function(x){ return '<button class="chk" aria-pressed="' + !!x.done + '" aria-label="이룸" data-act="ddone" data-id="' + x.id + '"></button><div class="t"><div' + (x.done ? ' class="done"' : '') + '>' + esc(x.title) + '</div></div>' + delBtn('ddel', x.id); }));
@@ -312,9 +403,17 @@ var IMG = {};
 function vRec(){
   var recs = (ST.records || []).slice().sort(function(a,b){ return (b.date + b.at) > (a.date + a.at) ? 1 : -1; }).slice(0, 60);
   var need = [];
-  recs.forEach(function(r){ (r.photos || []).forEach(function(p){ if (p.t && !IMG[p.t]) need.push(p.t); }); });
-  if (need.length && !vRec.busy){ vRec.busy = true; api('imgs', {ids: need.slice(0, 30)}).then(function(r){ vRec.busy = false; Object.assign(IMG, r && r.imgs || {}); if (VIEW === 'rec') render(); }).catch(function(){ vRec.busy = false; }); }
-  var h = card('기록 남기기', '<form class="frm" data-form="rec"><label>날짜<input type="date" name="date" value="' + T0 + '"></label>' +
+  recs.forEach(function(r){ (r.photos || []).forEach(function(p){ if (p.t && !(p.t in IMG)) need.push(p.t); }); });
+  if (need.length && !vRec.busy && !(vRec.wait > Date.now())){
+    var ask = need.slice(0, 30); vRec.busy = true;
+    api('imgs', {ids: ask}).then(function(r){
+      vRec.busy = false; if (!r || r.ok === false){ vRec.wait = Date.now() + 60000; return; }
+      var got = Object.keys(r.imgs || {}); Object.assign(IMG, r.imgs || {});
+      ask.slice(0, got.length ? 1 : ask.length).forEach(function(t){ if (!(t in IMG)) IMG[t] = ''; });      // 드라이브에서 지운 그림은 다시 묻지 않음
+      if (VIEW === 'rec') paint();
+    }).catch(function(){ vRec.busy = false; vRec.wait = Date.now() + 60000; });
+  }
+  var h = card('기록 남기기', '<form class="frm" data-form="rec"><label>날짜<input type="date" name="date" value="' + T0 + '" required></label>' +
     '<label>종류<select name="type"><option>메모</option><option>사진</option><option>서류</option><option>수치</option></select></label>' +
     '<label class="w2">내용<textarea name="text" maxlength="2000" rows="3" placeholder="오늘의 우리"></textarea></label>' +
     '<label class="w2">사진·파일<input type="file" name="files" multiple accept="image/*,application/pdf"></label><button class="btn">저장</button></form>', '사진은 가족 드라이브에 저장');
@@ -332,37 +431,59 @@ function vMore(){
     h += card('서로에게 한마디', ME() ? '<form class="frm" data-form="note"><label class="w2">' + ME() + ' → ' + OTHER() + '<input name="text" maxlength="200" placeholder="한 줄로" required></label><button class="btn">보내기</button></form>' : empty('「설정 → 이 휴대폰 사용자」를 먼저 고르세요.'));
     h += card('지난 한마디', items.length ? '<ul class="list">' + items.slice(0, 30).map(function(x){ return '<li><div class="t"><div class="pen">' + esc(x.text) + '</div><small>' + x.from + ' → ' + (x.from === '아내' ? '남편' : '아내') + (x.at ? ' · ' + md(new Date(x.at)) : '') + '</small></div>' + (x.from === ME() ? delBtn('ndel', x.id) : '') + '</li>'; }).join('') + '</ul>' : empty('아직 없음'));
   } else if (t === 'set'){
-    h += card('이 휴대폰', '<form class="frm" data-form="local"><label>사용자' + whoSel('me', ME() || '아내') + '</label>' +
+    h += card('이 휴대폰', '<form class="frm" data-form="local"><label>사용자' + (ME() ? whoSel('me', ME()) : whoSel('me', '고르기', ['고르기','아내','남편'])) + '</label>' +
       '<label>화면 색<select name="theme"><option value="auto">휴대폰 설정 따름</option><option value="paper">종이</option><option value="night">밤</option></select></label><button class="btn">저장</button></form>', '이 휴대폰에만 저장');
+    var preg = s.stage === 'preg', last = (ST.prep.starts || []).slice().sort().pop() || '';
     h += card('우리 가족', '<form class="frm" data-form="settings">' +
-      '<label>지금 단계<select name="stage"><option value="prep"' + (s.stage !== 'preg' ? ' selected' : '') + '>임신 준비</option><option value="preg"' + (s.stage === 'preg' ? ' selected' : '') + '>임신 중 · 출산 후</option></select></label>' +
-      '<label>태명<input name="nick" maxlength="20" value="' + esc(s.nick) + '"></label>' +
-      '<label>마지막 생리 시작일<input type="date" name="lmp" value="' + esc(s.lmp) + '"></label><label>생리 주기(일)<input type="number" name="cycle" min="21" max="45" value="' + (s.cycle || 28) + '"></label>' +
-      '<label class="ck"><input type="checkbox" name="dueOn"' + (s.dueOn ? ' checked' : '') + '> 병원 확정 예정일 사용</label><label>병원 확정 예정일<input type="date" name="dueFix" value="' + esc(s.dueFix) + '"></label>' +
-      '<label>출생일<input type="date" name="birth" value="' + esc(s.birth) + '"></label><button class="btn">저장</button></form>' +
+      '<label class="w2">지금 단계<select name="stage"><option value="prep"' + (preg ? '' : ' selected') + '>임신 준비</option><option value="preg"' + (preg ? ' selected' : '') + '>임신 중 · 출산 후</option></select></label>' +
+      '<label class="w2">생리 주기(일)<input type="number" name="cycle" min="21" max="45" value="' + (s.cycle || 28) + '"></label>' +
+      '<div class="only-preg"' + (preg ? '' : ' hidden') + '>' +
+      '<label>태명<input name="nick" maxlength="20" value="' + esc(preg ? s.nick : '') + '"></label>' +
+      '<label>마지막 생리 시작일<input type="date" name="lmp" value="' + esc(preg ? s.lmp : last) + '"></label>' +
+      '<label class="ck"><input type="checkbox" name="dueOn"' + (preg && s.dueOn ? ' checked' : '') + '> 병원 확정 예정일 사용</label><label>병원 확정 예정일<input type="date" name="dueFix" value="' + esc(preg ? s.dueFix : '') + '"></label>' +
+      '<label>출생일<input type="date" name="birth" value="' + esc(preg ? s.birth : '') + '"></label></div><button class="btn">저장</button></form>' +
       (dueDate() ? '<p class="fine">적용 출산 예정일 ' + mdw(dueDate()) + (s.dueOn ? ' (병원 확정)' : ' (생리일 계산: +280일 + 주기 차이)') + '</p>' : ''), '부부 공유');
     h += card('연결', '<p class="fine">' + (DEMO ? '예시 자료 화면 (저장 창구 연결 전)' : '가족 저장 창구 연결됨 · 상태 ' + esc($('#sync') ? $('#sync').textContent : '')) + '</p>' + (DEMO ? '' : '<button class="btn ghost" data-act="logout">이 휴대폰 로그아웃</button>'));
   } else if (t === 'old'){
-    h += butler('조리원 선택·지원금·휴직 계획·체크리스트·유의사항은 옛 앱에 그대로 보관되어 있습니다. 1월 중 새 화면으로 옮깁니다.', '기본');
-    h += card('옛 기능 (16판)', '<ul class="list">' + [['조리원 선택','순위·점수·후기·계약'],['지원금','현행·개편안 비교'],['휴직 계획','날짜 시뮬레이션'],['체크리스트','임신 중·출산 후'],['유의사항','시기별 산모·신생아·배우자'],['보관함','첫 번째 임신 기록']]
-      .map(function(x){ return '<li><div class="t"><div>' + x[0] + '</div><small>' + x[1] + '</small></div></li>'; }).join('') + '</ul>' + oldLink());
+    h += butler('옛 화면은 닫아 두었습니다. 넣어 두신 자료는 가족 시트에 그대로 있습니다.', '기본');
+    h += card('1월에 옮길 기능', '<ul class="list">' + [['조리원 선택','순위·점수·후기·계약'],['지원금','2027년 기준으로 새로'],['휴직 계획','휴가·신청 날짜'],['체크리스트·유의사항','시기에 맞춰 이번 주 것만'],['보관함','지난 기록']]
+      .map(function(x){ return '<li><div class="t"><div>' + x[0] + '</div><small>' + x[1] + '</small></div></li>'; }).join('') + '</ul>');
   } else {
-    h += card('앱 정보', '<p class="fine">쀼베이비 새 원본 ' + esc(CFG.ver || '1') + '판 · 그림: Gemini 생성(두리) · 덕봇 그림: 직접 제작<br>저장: 가족 구글 시트 · 사진: 가족 드라이브 · 건강 기록은 가족 시트에만 저장</p>');
+    h += card('앱 정보', '<p class="fine">쀼베이비 새 원본 ' + esc(CFG.ver || '2') + '판(' + esc(CFG.build || '') + ') · 그림: Gemini 생성(두리) · 덕봇 그림: 직접 제작<br>저장: 가족 구글 시트 · 사진: 가족 드라이브 · 건강 기록은 가족 시트에만 저장</p>');
   }
   return h;
 }
 
 /* ---------- 그리기 ---------- */
 var VIEWS = {home:vHome, prep:vPrep, taste:vTaste, cal:vCal, rec:vRec, more:vMore};
+function keep(){ $$('#view form[data-form]').forEach(function(f){ if (f._ed) DRAFT[f.dataset.form] = f; }); }
 function render(){
-  if (!ST) return;
-  var y = scrollY;
+  if (!ST || LOGIN) return;
+  keep();
+  var y = scrollY, act = document.activeElement, tb = $('#view .tabs'), tx = tb ? tb.scrollLeft : 0;
   $('#view').innerHTML = VIEW === 'home' ? VIEWS[VIEW]() : '<div class="page">' + VIEWS[VIEW]() + '</div>';
   $$('.nav button').forEach(function(b){ b.setAttribute('aria-current', b.dataset.view === VIEW ? 'page' : 'false'); });
   var th = $('select[name="theme"]'); if (th) th.value = localStorage.getItem('bb-theme') || 'auto';
+  $$('#view form[data-form]').forEach(function(f){ var d = DRAFT[f.dataset.form]; if (d) f.replaceWith(d); });
+  if (act && act !== document.body && document.contains(act) && act.closest('#view')) act.focus({preventScroll:true});
+  tb = $('#view .tabs'); if (tb){ tb.scrollLeft = tx; var on = $('[aria-selected="true"]', tb); if (on && (on.offsetLeft + on.offsetWidth > tb.scrollLeft + tb.clientWidth || on.offsetLeft < tb.scrollLeft)) tb.scrollLeft = on.offsetLeft - 16; }
   scrollTo(0, y);
 }
-function go(v, sub){ VIEW = v; if (sub){ var a = sub.split(':'); SUB[a[0] === v ? v : a[0]] = a[1]; } render(); scrollTo(0, 0); }
+/* 스스로 다시 그리기(저장 응답·상대 변경): 글자를 치는 중이면 손이 멈출 때까지 미룸 */
+var TYPED = 0, PAINT_T;
+function paint(){
+  clearTimeout(PAINT_T); if (!ST || LOGIN) return;
+  var a = document.activeElement, w = 5000 - (Date.now() - TYPED);
+  if (w > 0 && a && a.closest && a.closest('#view form')){ PAINT_T = setTimeout(paint, w); return; }
+  render();
+}
+['input','change'].forEach(function(n){ document.addEventListener(n, function(e){
+  var f = e.target.closest && e.target.closest('form[data-form]'); if (!f) return;
+  f._ed = true; TYPED = Date.now();
+  if (e.target.name === 'stage'){ var o = $('.only-preg', f); if (o) o.hidden = e.target.value !== 'preg'; }
+}); });
+function sent(f){ f._ed = false; delete DRAFT[f.dataset.form]; }
+function go(v, sub){ if (LOGIN || !ST) return; tick(); keep(); VIEW = v; if (sub){ var a = sub.split(':'); SUB[a[0] === v ? v : a[0]] = a[1]; } render(); scrollTo(0, 0); }
 
 /* ---------- 손동작 ---------- */
 document.addEventListener('click', function(e){
@@ -370,10 +491,17 @@ document.addEventListener('click', function(e){
   if (b.dataset.view){ go(b.dataset.view); return; }
   if (b.dataset.go){ var g = b.dataset.go.split(':'); SUB[g[0]] = g[1]; go(g[0]); return; }
   if (b.dataset.tab){ var t = b.dataset.tab.split(':'); SUB[t[0]] = t[1]; render(); return; }
-  var id = b.dataset.id, T = ST.taste, a = b.dataset.act;
+  var id = b.dataset.id, a = b.dataset.act;
+  if (a === 'boot'){ boot(); return; }
+  if (a === 'who'){ localStorage.setItem('bb-me', id); LOGIN = false; render(); toast('이 휴대폰은 ' + id + '의 휴대폰'); check(); return; }
+  if (!ST || LOGIN) return;
+  tick(); var T = ST.taste;
+  if (a === 'retry'){ retryAll(); return; }
+  if (a === 'discard'){ if (window.confirm('저장하지 못한 변경을 버리고 마지막으로 저장된 내용으로 돌아갈까요?')){ Object.keys(FAIL).forEach(function(k){ ST[k] = clone(BASE[k]); delete DIRTY[k]; delete FAIL[k]; clearTimeout(SAVE_T[k]); }); norm(); bar(); idle(); render(); STALE = true; check(); } return; }
+  if (a === 'startnow'){ addStart(T0); return; }
   var drop = function(arr){ return (arr || []).filter(function(x){ return x.id !== id; }); };
-  if (a === 'todo'){ ST.prep.todo = ST.prep.todo || {}; if (ST.prep.todo[id]) delete ST.prep.todo[id]; else { ST.prep.todo[id] = true; duckToast('기쁨', '해냈습니다! 하나 더 끝냈어요.'); } save('prep'); render(); return; }
-  if (a === 'logout'){ api('logout').then(function(){ localStorage.removeItem('bb-token'); location.reload(); }); return; }
+  if (a === 'todo'){ ST.prep.todo = ST.prep.todo || {}; if (ST.prep.todo[id]) delete ST.prep.todo[id]; else { ST.prep.todo[id] = true; if (TODO[0][1].some(function(t){ return t[0] === id; })) duckToast('기쁨', '하나 마쳤습니다.'); else toast('확인했습니다'); } save('prep'); render(); return; }
+  if (a === 'logout'){ if ((Object.keys(DIRTY).length || Object.keys(BUSY).length) && !window.confirm('아직 저장하지 못한 내용이 있습니다. 그래도 로그아웃할까요?')) return; var out = function(){ localStorage.removeItem('bb-token'); location.reload(); }; api('logout').then(out, out); return; }
   if (!confirmDel(a)) return;
   if (a === 'evdel'){ ST.events = drop(ST.events); save('events'); }
   else if (a === 'startdel'){ ST.prep.starts = (ST.prep.starts || []).filter(function(d){ return d !== id; }); save('prep'); }
@@ -387,34 +515,67 @@ document.addEventListener('click', function(e){
   else if (a === 'ate'){ T.foods.forEach(function(x){ if (x.id === id){ x.eats = (x.eats || []).filter(function(d){ return d !== T0; }).concat([T0]); } }); save('taste'); toast('오늘 먹은 날로 기록'); }
   else if (a === 'vdone'){ T.videos.forEach(function(x){ if (x.id === id) x.done = !x.done; }); save('taste'); }
   else if (a === 'ddone'){ T.dreams.forEach(function(x){ if (x.id === id) x.done = !x.done; }); save('taste'); }
-  else if (a === 'rdel'){ api('recDel', {id:id}).then(function(r){ if (r && r.records) ST.records = r.records; render(); toast('삭제함'); }); return; }
+  else if (a === 'rdel'){ api('recDel', {id:id}).then(function(r){ if (!r || !r.records){ toast('삭제하지 못했습니다. 잠시 뒤 다시 눌러 주세요.'); return; } RECSEQ++; seen(r); ST.records = r.records; render(); toast('삭제함'); }).catch(function(){ toast('연결이 끊겨 삭제하지 못했습니다. 잠시 뒤 다시 눌러 주세요.'); }); return; }
   render();
 });
+function addStart(d){
+  var s = (ST.prep.starts || []).filter(isD);
+  if (d > T0){ toast('아직 오지 않은 날짜입니다. 날짜를 확인해 주세요.'); return false; }
+  if (s.indexOf(d) >= 0){ toast('이미 기록한 날짜입니다'); return true; }
+  var near = s.filter(function(x){ return Math.abs(diff(pd(x), pd(d))) < 15; })[0];
+  if (near && !window.confirm(mdw(near) + ' 기록과 ' + Math.abs(diff(pd(near), pd(d))) + '일 차이입니다. 이 날짜로 바꿀까요?')) return false;
+  ST.prep.starts = s.filter(function(x){ return x !== near; }).concat([d]).sort(); save('prep'); render(); toast('생리 시작일 기록'); return true;
+}
+/* 수치: 쉼표는 점으로, 혈압은 120/80 형태. 읽지 못하면 null */
+function num(v){ v = v.replace(/\s/g, '').replace(',', '.'); if (v === '') return ''; if (/^\d{2,3}\/\d{2,3}$/.test(v)) return v; return /^-?\d+(\.\d+)?$/.test(v) ? +v : null; }
+function link(u){ if (!u) return ''; if (!/^[a-z][a-z0-9+.-]*:/i.test(u)) u = 'https://' + u; return /^https?:\/\/[^\s]+\.[^\s]+$/i.test(u) ? u : null; }
+/* 단계 저장. 준비로 되돌릴 때는 지난 태명·날짜를 「우리 이야기」 자료에 옮기고 비움 → 다음에 섞이지 않음 */
+function saveStage(v){
+  var s = ST.settings, was = s.stage === 'preg', now = v.stage === 'preg';
+  s.cycle = Math.min(45, Math.max(21, +v.cycle || 28));
+  if (now){
+    if (v.lmp > T0 || v.birth > T0){ toast('아직 오지 않은 날짜가 있습니다. 확인해 주세요.'); return false; }
+    var due = v.dueOn && v.dueFix ? v.dueFix : v.lmp ? ymd(add(pd(v.lmp), 252 + s.cycle)) : '', w = due ? Math.floor((280 - diff(pd(due), TODAY)) / 7) : 0;
+    if (!due && !v.birth){ toast('마지막 생리 시작일이나 병원 확정 예정일을 넣어 주세요.'); return false; }
+    if (!v.birth && (w < 0 || w > 43)){ toast('날짜대로면 임신 ' + w + '주입니다. 날짜를 확인해 주세요.'); return false; }
+    ['nick','lmp','dueFix','birth'].forEach(function(k){ s[k] = v[k]; }); s.dueOn = !!(v.dueOn && v.dueFix); s.stage = 'preg'; s.due = dueDate();
+  } else if (was){
+    if (!window.confirm('임신 준비 화면으로 바꿀까요? 태명과 날짜는 지난 기록으로 옮기고 이 화면에서는 비웁니다.')) return false;
+    if (isD(s.lmp) && s.lmp <= T0){ ST.story.chapters = (ST.story.chapters || []).filter(function(c){ return c.id !== 'ch-' + s.lmp; }).concat((ST.story.chapters || []).filter(function(c){ return c.id === 'ch-' + s.lmp; }).slice(0, 1).concat([{id:'ch-' + s.lmp, title:'지난 기록', from:s.lmp, to:T0, note:[s.nick && '태명 ' + s.nick, s.dueFix && '확정 예정일 ' + s.dueFix, s.birth && '출생일 ' + s.birth].filter(Boolean).join(' · ')}]).slice(0, 1)); save('story'); }
+    ['nick','lmp','dueFix','birth','due'].forEach(function(k){ s[k] = ''; }); s.dueOn = false; s.stage = 'prep';
+  }
+  save('settings'); return true;
+}
 function confirmDel(a){ return !/del$/.test(a) || window.confirm('삭제할까요?'); }
 
+var LASTSUB = {};
 document.addEventListener('submit', function(e){
   var f = e.target.closest('form[data-form]'); if (!f) return; e.preventDefault();
   var v = {}; [].slice.call(f.elements).forEach(function(el){ if (el.name) v[el.name] = el.type === 'checkbox' ? el.checked : el.type === 'file' ? el.files : el.value.trim(); });
-  var T = ST.taste, k = f.dataset.form, by = ME();
-  if (k === 'start'){ if (!v.d) return; ST.prep.starts = (ST.prep.starts || []).filter(function(d){ return d !== v.d; }).concat([v.d]).sort(); save('prep'); toast('생리 시작일 기록'); }
+  if (!ST || LOGIN) return;
+  var k = f.dataset.form, nowT = Date.now(); if (LASTSUB[k] && nowT - LASTSUB[k] < 700) return; LASTSUB[k] = nowT;      // 연달아 누름 방지
+  tick();
+  var T = ST.taste, by = ME(), n;
+  if (k === 'start'){ if (!isD(v.d) || !addStart(v.d)) return; }
   else if (k === 'plen'){ ST.prep.plen = Math.min(10, Math.max(2, +v.v || 5)); ST.settings.cycle = Math.min(45, Math.max(21, +v.c || 28)); save('prep'); save('settings'); toast('저장함'); }
-  else if (k === 'health'){ ST.health.items = (ST.health.items || []).concat([{id:uid('h'), who:v.who, date:v.date, kind:v.kind, title:v.title, val: v.val === '' ? '' : +v.val, unit:v.unit, memo:v.memo, rec:false, by:by, at:Date.now()}]); save('health'); toast('기록함'); }
-  else if (k === 'recovery'){ ST.health.lossDate = v.lossDate; ST.health.tryFrom = v.tryFrom; ST.health.recDone = v.recDone; save('health'); toast('저장함'); }
+  else if (k === 'health'){ n = num(v.val); if (n === null){ toast('수치는 숫자로 넣어 주세요. 혈압은 120/80처럼 적습니다.'); return; } ST.health.items = (ST.health.items || []).concat([{id:uid('h'), who:v.who, date:v.date, kind:v.kind, title:v.title, val: n, unit:v.unit, memo:v.memo, rec:false, by:by, at:Date.now()}]); save('health'); toast('기록함'); }
+  else if (k === 'recovery'){ if (PRIV.recKey) ST.health[PRIV.recKey] = v.d0; ST.health.tryFrom = v.tryFrom; ST.health.recDone = v.recDone; save('health'); toast('저장함'); }
   else if (k === 'coffee'){ T.coffee = (T.coffee || []).concat([{id:uid('c'), date:T0, who:v.who, bean:v.bean, cups: +v.cups || 1, decaf:v.decaf, mg: T.cupMg || 100}]); save('taste'); toast('한 잔 기록'); }
   else if (k === 'rest'){ T.rest = {from:v.from, wife:v.wife, husband:v.husband, note:v.note}; save('taste'); toast('저장함'); }
   else if (k === 'food'){ T.foods = (T.foods || []).concat([{id:uid('f'), name:v.name, who:v.who, note:v.note, eats:[]}]); save('taste'); }
   else if (k === 'weekend'){
+    if (!isD(v.date)){ toast('날짜를 넣어 주세요'); return; }
     T.weekend = (T.weekend || []).concat([{id:uid('w'), date:v.date, kind:v.kind, place:v.place, memo:'', by:by}]); save('taste');
     if (v.plan){ ST.events = (ST.events || []).concat([{id:uid('wk-'), title:(v.place || v.kind), date:v.date, time:'', type:'우리', who:'함께', memo:'', by:by, at:Date.now()}]); save('events'); }
   }
-  else if (k === 'video'){ T.videos = (T.videos || []).concat([{id:uid('v'), title:v.title, url:v.url, done:false}]); save('taste'); }
+  else if (k === 'video'){ n = link(v.url); if (n === null){ toast('영상 주소를 확인해 주세요. 비워 두어도 됩니다.'); return; } T.videos = (T.videos || []).concat([{id:uid('v'), title:v.title, url:n, done:false}]); save('taste'); }
   else if (k === 'dream'){ T.dreams = (T.dreams || []).concat([{id:uid('d'), title:v.title, done:false}]); save('taste'); }
   else if (k === 'event'){ ST.events = (ST.events || []).concat([{id:uid('e'), title:v.title, date:v.date, time:v.time, type:v.type, who:v.who, memo:'', by:by, at:Date.now()}]); save('events'); toast('일정 추가 · 가족 캘린더에도 등록'); }
   else if (k === 'note'){ ST.note.items = (ST.note.items || []).concat([{id:uid('n'), from:by, text:v.text, at:Date.now()}]); save('note'); toast(OTHER() + '에게 보냄'); }
-  else if (k === 'local'){ localStorage.setItem('bb-me', v.me); localStorage.setItem('bb-theme', v.theme); theme(); toast('이 휴대폰 설정 저장'); }
-  else if (k === 'settings'){ ['stage','nick','lmp','dueFix','birth'].forEach(function(x){ ST.settings[x] = v[x]; }); ST.settings.cycle = +v.cycle || 28; ST.settings.dueOn = v.dueOn; ST.settings.due = dueDate() || ST.settings.due; save('settings'); toast('저장함'); }
+  else if (k === 'local'){ if (!/^(아내|남편)$/.test(v.me)){ toast('누구의 휴대폰인지 골라 주세요'); return; } localStorage.setItem('bb-me', v.me); localStorage.setItem('bb-theme', v.theme); theme(); toast('이 휴대폰 설정 저장'); }
+  else if (k === 'settings'){ if (!saveStage(v)) return; toast('저장함'); }
   else if (k === 'rec'){ saveRecord(v, f); return; }
-  render();
+  sent(f); render();
 });
 
 /* 기록 저장: 사진은 휴대폰에서 미리보기(1024px)·작은 그림(240px) 만들어 함께 보냄 */
@@ -425,28 +586,45 @@ function shrink(file, max){
     im.onerror = function(){ ok(''); }; im.src = URL.createObjectURL(file);
   });
 }
-function b64(file){ return new Promise(function(ok){ var r = new FileReader(); r.onload = function(){ ok(r.result); }; r.readAsDataURL(file); }); }
+function b64(file){ return new Promise(function(ok, no){ var r = new FileReader(); r.onload = function(){ ok(r.result); }; r.onerror = function(){ no(new Error('file')); }; r.readAsDataURL(file); }); }
+var RECBUSY = false, RECSEQ = 0;
 function saveRecord(v, f){
-  var files = [].slice.call(v.files || []).slice(0, 10);
+  if (RECBUSY) return;
+  var files = [].slice.call(v.files || []).slice(0, 10), btn = $('.btn', f), say = files.length ? '사진 올리는 중…' : '저장 중…';
   if (!v.text && !files.length){ toast('내용이나 사진을 넣어 주세요'); return; }
-  toast('저장 중…');
+  RECBUSY = true; f._ed = true; f._id = f._id || uid('r');                         // 같은 번호로 다시 보내면 서버가 한 번만 저장
+  btn.disabled = true; btn.textContent = say; setSync(say);
+  var end = function(t){ RECBUSY = false; btn.disabled = false; btn.textContent = '저장'; idle(); toast(t); };
   Promise.all(files.map(function(fl){ return Promise.all([b64(fl), shrink(fl, 1024), shrink(fl, 240)]).then(function(x){ return {name:fl.name, mime:fl.type, b64:x[0], prev:x[1], thumb:x[2]}; }); }))
-    .then(function(add){ return api('recSave', {rec:{date:v.date, type: files.length && v.type === '메모' ? '사진' : v.type, text:v.text}, keep:[], add:add, by:ME()}); })
-    .then(function(r){ if (r && r.records){ ST.records = r.records; f.reset(); toast('기록 저장'); render(); } else toast(r && r.message || '저장하지 못함'); });
+    .then(function(add){ return api('recSave', {rec:{id:f._id, fresh:true, date:v.date, type: files.length && v.type === '메모' ? '사진' : v.type, text:v.text}, keep:[], add:add, by:ME()}); })
+    .then(function(r){
+      if (!r || !r.records){ end('저장하지 못했습니다. 쓰신 내용은 그대로 있으니 다시 눌러 주세요.'); return; }
+      RECSEQ++; seen(r); ST.records = r.records; sent(f); f._id = ''; end('기록 저장');
+      if ($('#view form[data-form="rec"]') === f) f.reset(); render(); if (STALE) check();
+    }).catch(function(e){ end(e && e.message === 'file' ? '사진을 읽지 못했습니다. 다시 골라 주세요.' : '연결이 끊겼습니다. 쓰신 내용은 그대로 있으니 다시 눌러 주세요.'); });
 }
 
 /* ---------- 로그인 ---------- */
 function showLogin(msg){
-  $('#view').innerHTML = '<section class="card login"><h2>가족 PIN</h2><p class="fine">숫자 6자리 · 이 휴대폰은 180일 동안 유지</p>' +
+  if (LOGIN && $('#view form[data-login]') && !msg) return;                            // 이미 떠 있으면 적던 PIN 유지
+  keep(); LOGIN = true; setSync('로그인 필요');
+  $('#view').innerHTML = '<section class="card login"><h2>가족 PIN</h2><p class="fine">숫자 6자리 · 이 휴대폰은 180일 동안 유지' + (Object.keys(DIRTY).length ? '<br>저장하지 못한 내용은 로그인하면 이어서 저장합니다.' : '') + '</p>' +
     '<form class="frm" data-login="1"><label class="w2">PIN<input name="pin" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" autocomplete="one-time-code" required></label><button class="btn">들어가기</button></form>' +
-    (msg ? '<p class="err">' + esc(msg) + '</p>' : '') + '</section>';
+    (msg ? '<p class="err" role="alert">' + esc(msg) + '</p>' : '') + '</section>';
+}
+function showWho(){
+  LOGIN = true; setSync('');
+  $('#view').innerHTML = '<section class="card login"><h2>누구의 휴대폰인가요?</h2><p class="fine">기록과 한마디에 이 이름이 남습니다. 「더보기 → 설정」에서 바꿀 수 있습니다.</p><div class="acts"><button class="btn" data-act="who" data-id="아내">아내</button><button class="btn" data-act="who" data-id="남편">남편</button></div></section>';
 }
 document.addEventListener('submit', function(e){
   var f = e.target.closest('form[data-login]'); if (!f) return; e.preventDefault();
+  var b = $('.btn', f); if (b.disabled) return; b.disabled = true; b.textContent = '확인 중…';
   api('login', {pin: f.pin.value}).then(function(r){
-    if (r && r.ok && r.token){ localStorage.setItem('bb-token', r.token); load(); }
-    else showLogin(r && r.message || '들어가지 못함');
-  });
+    if (!r || !r.ok || !r.token){ showLogin(r && r.message || '들어가지 못했습니다. 다시 눌러 주세요.'); return; }
+    localStorage.setItem('bb-token', r.token); LOGIN = false;
+    if (ST){ render(); retryAll(); load().catch(function(){}); }
+    else { $('#view').innerHTML = '<section class="card login"><p>불러오는 중…</p></section>'; boot(); }
+  }).catch(function(){ showLogin('연결이 끊겼습니다. 신호를 확인하고 다시 눌러 주세요.'); });
 }, true);
 
 /* ---------- 예시 자료 (저장 창구 연결 전) ---------- */
@@ -458,7 +636,7 @@ function demoApi(fn, a){
     events:[{id:'e1', title:'산부인과 추적 진료', date:t(2), time:'10:30', type:'병원', who:'아내'},{id:'e2', title:'예비 신혼부부 건강검진', date:t(9), time:'', type:'병원', who:'함께'}],
     note:{items:[{id:'n1', from:'아내', text:'오늘 저녁 탕수육 어때?', at:Date.now()-3600e3}]},
     taste:{coffee:[{id:'c1', date:t(0), who:'남편', bean:'에티오피아 핸드드립', cups:1, decaf:false, mg:100}], foods:[{id:'f1', name:'탕수육', who:'둘 다', note:'부먹', eats:[t(-5)]}], weekend:[], videos:[], dreams:[{id:'d1', title:'뉴욕 맨해튼 산책', done:false}], rest:{from:t(-11), wife:true, husband:true}, car:{}, cupMg:100},
-    health:{items:[], lossDate:'', tryFrom:'', recDone:false}, story:{chapters:[]}, records:[]};
+    health:{items:[], tryFrom:'', recDone:false}, story:{chapters:[]}, records:[]};
   if (fn === 'state' || fn === 'hello') return clone(DEMO_ST);
   if (fn === 'rev') return {ok:true, rev:DEMO_ST.rev};
   if (fn === 'put'){ DEMO_ST[a.key] = clone(a.value); DEMO_ST.rev++; return {ok:true, rev:DEMO_ST.rev}; }
@@ -476,7 +654,8 @@ function theme(){
   var m = $('meta[name="theme-color"]'); if (m) m.content = night ? '#1D1A17' : '#F5EFE4';
 }
 theme();
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', theme);
 var q = location.search.match(/[?&]view=(\w+)(?::(\w+))?/); if (q && VIEWS[q[1]]){ VIEW = q[1]; if (q[2]) SUB[q[1]] = q[2]; }
-if (DEMO || localStorage.getItem('bb-token')) load().catch(function(){}); else showLogin();
+if (DEMO) load(); else if (localStorage.getItem('bb-token')) boot(); else showLogin();
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(function(){});
 })();

@@ -15,14 +15,14 @@
   color-scheme:dark;
 }
 *{box-sizing:border-box}
-html,body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:var(--s16);line-height:1.55;-webkit-text-size-adjust:100%}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--f-body);font-size:var(--s16);line-height:1.55;overflow-wrap:anywhere;-webkit-text-size-adjust:100%}
 button{font:inherit;color:inherit}
 .app{max-width:560px;margin:0 auto;padding:12px 16px 96px}
 .top{display:flex;align-items:center;justify-content:space-between;min-height:48px}
 .brand{font-family:var(--f-title);font-size:var(--s26);letter-spacing:.5px;color:var(--olive);margin:0}
 .date{font-size:var(--s14);color:var(--sub)}
-.cover{position:relative;border-radius:var(--r2);overflow:hidden;background:var(--card);border:1px solid var(--line);margin-top:6px}
-.cover img{display:block;width:100%;aspect-ratio:16/10;object-fit:cover;object-position:center 40%}
+.cover{position:relative;border-radius:var(--r2);overflow:hidden;background:var(--card);border:1px solid var(--line);margin:6px 0 0}
+.cover img{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;object-position:center 40%}
 .cover .cap{position:absolute;left:0;right:0;bottom:0;padding:28px 16px 12px;background:linear-gradient(transparent,rgba(29,26,23,.62));color:#FFF8EC}
 .cover .cap b{display:block;font-family:var(--f-title);font-size:var(--s20);font-weight:400}
 .cover .cap span{font-size:var(--s14);opacity:.92}
@@ -80,7 +80,7 @@ button{font:inherit;color:inherit}
 @media (min-width:700px){
   .app{max-width:980px;padding:16px 24px 96px}
   .home{display:grid;grid-template-columns:1.05fr 1fr;gap:0 20px;align-items:start}
-  .home .colA .cover img{aspect-ratio:4/3}
+  .home .colA .cover img{aspect-ratio:16/10}
   .nav div{max-width:980px}
 }
 
@@ -127,3 +127,14 @@ button.card{display:flex;width:100%;text-align:left;cursor:pointer;font:inherit}
 .butler .face img{object-fit:contain;background:var(--card)}
 #toast{display:flex;align-items:center;gap:8px}
 #toast img{width:32px;height:32px;border-radius:50%;background:var(--card);object-fit:contain}
+
+/* 2판: 주기 상태 누르기 · 늦은 날 단추 · 저장 못 한 내용 알림 */
+button.cyc{width:100%;border:0;background:none;padding:0;text-align:left;cursor:pointer;min-height:48px}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.acts .btn{flex:1 1 140px;padding:0 10px}
+.btn.wide{width:100%}.btn:disabled{opacity:.6}
+.only-preg{grid-column:1/-1;display:grid;grid-template-columns:1fr 1fr;gap:10px 12px;align-items:end}.only-preg[hidden]{display:none}
+summary{min-height:44px;display:flex;align-items:center;cursor:pointer;color:var(--sub);font-size:var(--s14)}
+#savebar{position:fixed;left:12px;right:12px;bottom:calc(68px + env(safe-area-inset-bottom));max-width:560px;margin:0 auto;background:var(--card);border:2px solid var(--terra);border-radius:var(--r2);padding:10px 14px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;z-index:5}
+#savebar[hidden]{display:none}#savebar .btn{flex:1}#savebar p{margin:0;flex:1 1 100%;font-size:var(--s14)}
+#toast{z-index:6;border-radius:18px}
+.login{overflow-wrap:break-word}

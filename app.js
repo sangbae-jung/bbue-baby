@@ -1,4 +1,4 @@
-/* 쀼베이비 새 원본 5판 — 화면 코드 (깃허브 주소 · 저장 = 가족 Apps Script 창구 doPost) */
+/* 쀼베이비 새 원본 6판 — 화면 코드 (깃허브 주소 · 저장 = 가족 Apps Script 창구 doPost) */
 (function(){
 'use strict';
 var CFG = window.BB_CFG || {};
@@ -232,7 +232,7 @@ var TODO_BORN = [['만난 뒤 할 일', [
   ['p55','부부','12~15개월 예방접종','종류는 예방접종도우미에서 확인',365,455]]]];
 var SWREG = null, STAGES = {prep:'임신 준비', preg:'임신 중', born:'출산 후', rest:'쉬어 가기'};
 function stage(){ var s = ST.settings; return s.stage === 'rest' ? 'rest' : s.stage === 'preg' ? (s.birth ? 'born' : 'preg') : 'prep'; }
-function todoSet(){ var g = stage(); return g === 'preg' ? TODO_PREG : g === 'born' ? TODO_BORN : g === 'rest' ? [] : TODO; }
+function todoSet(){ var g = stage(); var x = (PRIV.coTodo || {})[g] || [], j = function(b){ return [[b[0][0], b[0][1].concat(x)]]; }; return g === 'preg' ? j(TODO_PREG) : g === 'born' ? j(TODO_BORN) : g === 'rest' ? [] : TODO; }
 function todoFlat(){ return [].concat.apply([], todoSet().map(function(g){ return g[1]; })); }
 /* 할 일 하나의 시작일·끝날. 날짜를 모르면 null */
 function span(t){
@@ -249,7 +249,7 @@ function todoNow(){
   return l.filter(function(t){ var x = span(t); return x.s <= TODAY && TODAY <= x.e && (t[6] !== 'flu' || flu(TODAY)); }).sort(function(a, b){ return span(a).e - span(b).e; });
 }
 /* 가족 캘린더에 넣을 기한: s = 시작하는 날, e = 끝나기 일주일 전 */
-var CALS = {p23:'e', p26:'s', p29:'s', p30:'s', p43:'s', p45:'s', p47:'s', p48:'s', p49:'s', p31:'e', p32:'e', p33:'e', p34:'s', p36:'e', p37:'s', p38:'s', p39:'s', p40:'s', p53:'s', p54:'s', p55:'s'};
+var CALS = {p23:'e', p26:'s', p29:'s', p30:'s', p43:'s', p45:'s', p47:'s', p48:'s', p49:'s', p31:'e', p32:'e', p33:'e', p34:'s', p36:'e', p37:'s', p38:'s', p39:'s', p40:'s', p53:'s', p54:'s', p55:'s', p57:'s'};
 function calItems(){
   var g = stage(), done = ST.prep.todo || {}, o = [], lv = leaveDates(); if (g !== 'preg' && g !== 'born' || !dueDate() && !ST.settings.birth) return o;
   todoFlat().forEach(function(t){ var k = CALS[t[0]], x = k && !done[t[0]] && span(t); if (!x) return; var d = ymd(k === 's' ? x.s : add(x.e, -7)); if (d >= T0) o.push({key:'auto:' + t[0], title:'[할 일] ' + t[2] + (k === 's' ? '' : ' · ' + md(x.e) + '까지'), date:d, desc:t[3], remind:true}); });
@@ -554,7 +554,7 @@ function vLeave(){
   var l = ST.plan.lv, x = leaveDates(), row = function(t, d, n){ return '<li><div class="t"><div>' + t + '</div><small>' + n + '</small></div><b class="dt">' + d + '</b></li>'; };
   return card('남편의 휴가·휴직', '<ul class="list">' + (x.s ? row('배우자 휴가 쓸 수 있는 때', md(x.s) + '~' + md(x.e), '20일 유급 · ' + (ST.settings.birth ? '태어난 날' : '예정일') + ' 50일 전부터 120일 뒤까지') : row('배우자 휴가 쓸 수 있는 때', '—', '설정에 예정일을 넣으면 계산합니다')) +
       row('육아휴직 신청 마감', x.ask ? mdw(ymd(x.ask)) : '—', '시작 30일 전까지 회사에 신청') + row('복귀하는 날', x.back ? mdw(ymd(x.back)) : '—', l.months ? l.months + '개월 휴직 기준' : '휴직 기간을 넣으면 계산합니다') + '</ul>') +
-    card('육아휴직 날짜', '<form class="frm" data-form="lv"><label>시작일<input type="date" name="from" value="' + esc(l.from) + '"></label><label>기간(개월)<input type="number" name="months" min="1" max="18" value="' + esc(l.months) + '"></label><button class="btn">저장</button></form><p class="fine">급여와 조건은 「더보기 → 지원 제도」에 있습니다. 조건에 따라 달라지니 신청 전에 고용24와 회사 규정을 확인하세요.</p>');
+    card('육아휴직 날짜', '<form class="frm" data-form="lv"><label>시작일<input type="date" name="from" value="' + esc(l.from) + '"></label><label>기간(개월)<input type="number" name="months" min="1" max="18" value="' + esc(l.months) + '"></label><button class="btn">저장</button></form><p class="fine">급여와 조건은 「더보기 → 지원 제도」에 있습니다. 조건에 따라 달라지니 신청 전에 고용24와 회사 규정을 확인하세요.</p>' + (PRIV.coLeave ? '<p class="fine">' + esc(PRIV.coLeave) + '</p>' : ''));
 }
 
 /* ---------- 취향 ---------- */
@@ -661,7 +661,7 @@ function vMore(){
     h += card('시트에 보관만 하는 것', '<ul class="list">' + [['조리원 후보 점수·후기','가족 시트의 「조리원」 「조리원점수」 「우리후기」'],['옛 체크리스트·휴직 계산값','새 화면은 이번 주 할 일과 날짜 3개로 대신함']]
       .map(function(x){ return '<li><div class="t"><div>' + x[0] + '</div><small>' + x[1] + '</small></div></li>'; }).join('') + '</ul>');
   } else {
-    h += card('앱 정보', '<p class="fine">쀼베이비 새 원본 ' + esc(CFG.ver || '5') + '판(' + esc(CFG.build || '') + ') · 그림: Gemini 생성(두리) · 덕봇 그림: 직접 제작<br>저장: 가족 구글 시트 · 사진: 가족 드라이브 · 건강 기록은 가족 시트에만 저장<br>글꼴: 고운돋움·주아·나눔손글씨 펜 (SIL 오픈 폰트 라이선스)</p>');
+    h += card('앱 정보', '<p class="fine">쀼베이비 새 원본 ' + esc(CFG.ver || '6') + '판(' + esc(CFG.build || '') + ') · 그림: Gemini 생성(두리) · 덕봇 그림: 직접 제작<br>저장: 가족 구글 시트 · 사진: 가족 드라이브 · 건강 기록은 가족 시트에만 저장<br>글꼴: 고운돋움·주아·나눔손글씨 펜 (SIL 오픈 폰트 라이선스)</p>');
     var bk = ST.backup;
     h += card('백업과 되살리기', '<p class="fine">' + (bk && bk.at ? '마지막 백업 ' + mdw(ymd(new Date(bk.at))) + ' · 사진 ' + bk.photos + '장 확인' + (bk.miss ? ' · <b>드라이브에서 찾지 못한 사진 ' + bk.miss + '장</b>' : '') : '가족 시트를 매주 한 번 자동으로 복사합니다. 사진 점검 결과는 다음 백업 뒤에 보입니다.') + '</p>' +
       '<details><summary>자료가 사라졌을 때</summary><ul class="list"><li><div class="t"><div>글·일정·기록</div><small>가족 드라이브 「쀼베이비 → 백업」에서 날짜가 붙은 시트를 열어 필요한 줄을 지금 시트에 복사</small></div></li><li><div class="t"><div>사진</div><small>가족 드라이브 휴지통에서 30일 안에 복원. 휴지통까지 비운 사진은 되살릴 수 없음</small></div></li></ul></details>');
@@ -690,9 +690,10 @@ var AID = [['임신 중', [
   ['예정일 50일 전~출산 뒤 120일','배우자 휴가(남편)','20일 유급','정부 급여는 최대 168만 4,210원 · 고용24', CAP, '2027-01-01'],
   ['휴직 1~3개월째','육아휴직 급여','월 최대 250만원','4~6개월째 월 최대 200만원 · 부모가 함께 쓰면 달라짐 · 고용24', 'https://law.go.kr/lsLinkCommonInfo.do?lsJoLnkSeq=1024031967', '2027-02-01']]]];
 function vAid(){
-  var o = 0, g = AID.map(function(g){ return card(g[0], '<ul class="list aid">' + g[1].map(function(x){ var old = T0 >= x[5]; if (old) o++;
-    return '<li' + (old ? ' class="old"' : '') + '><div class="t"><small>' + x[0] + '</small><div>' + x[1] + ' <b>' + x[2] + '</b></div><small>' + x[3] + (old ? ' · <em>다시 확인 필요</em>' : '') + ' · <a href="' + x[4] + '" target="_blank" rel="noopener">근거</a></small></div></li>'; }).join('') + '</ul>'); }).join('');
-  return '<p class="fine">2026년 12월 26일에 정부·화성시 원문으로 확인한 내용입니다.' + (o ? ' 흐리게 보이는 ' + o + '가지는 기준이 바뀔 때가 지나 다시 확인해야 합니다.' : '') + ' 신청 전에 「근거」에서 최신 내용을 확인하세요.</p>' + g;
+  var o = 0, box = function(t, l, src, sub){ return card(t, '<ul class="list aid">' + l.map(function(x){ var old = T0 >= x[5]; if (old) o++;
+    return '<li' + (old ? ' class="old"' : '') + '><div class="t"><small>' + esc(x[0]) + '</small><div>' + esc(x[1]) + ' <b>' + esc(x[2]) + '</b></div><small>' + esc(x[3]) + (old ? ' · <em>다시 확인 필요</em>' : '') + ' · <a href="' + esc(x[4]) + '" target="_blank" rel="noopener">' + src + '</a></small></div></li>'; }).join('') + '</ul>', sub); };
+  var g = AID.map(function(g){ return box(g[0], g[1], '근거'); }).join('') + (PRIV.co ? box('남편 회사', PRIV.co, '회사 안내', '회사 로그인 필요') : '');
+  return '<p class="fine">2026년 12월 26일에 정부·화성시 원문' + (PRIV.co ? '과 회사 안내로' : '으로') + ' 확인한 내용입니다.' + (o ? ' 흐리게 보이는 ' + o + '가지는 기준이 바뀔 때가 지나 다시 확인해야 합니다.' : '') + ' 신청 전에 링크에서 최신 내용을 확인하세요.</p>' + g;
 }
 
 /* ---------- 그리기 ---------- */
@@ -968,7 +969,7 @@ function keepPast(){
   if (b) p.push((L[0] || '기준일') + ' ' + b); if (H.tryFrom) p.push((L[1] || '가능일') + ' ' + H.tryFrom); privDues().forEach(function(x){ if (x.left > 0 && !x.done) p.push(x.t + ' ' + ymd(x.d) + '까지'); });
   if (p.length){ var from = s.stage === 'preg' && isD(s.lmp) ? s.lmp : b && b < T0 ? b : T0; ST.story.chapters = (ST.story.chapters || []).concat([{id:uid('ch-'), title:'지난 기록', from:from, to:T0, note:p.join(' · ')}]); }
   if (PRIV.recKey) H[PRIV.recKey] = ''; H.tryFrom = ''; H.recDone = false;
-  privTodo().concat(TODO_PREG[0][1], TODO_BORN[0][1]).forEach(function(t){ delete (ST.prep.todo || {})[t[0]]; });
+  privTodo().concat(TODO_PREG[0][1], TODO_BORN[0][1], (PRIV.coTodo || {}).preg || [], (PRIV.coTodo || {}).born || []).forEach(function(t){ delete (ST.prep.todo || {})[t[0]]; });
 }
 /* 「이번은 여기까지」 뒤 가족 캘린더의 앞으로 자동 기한 지우기. 실패하면 다음에 다시 */
 var CALB = false;

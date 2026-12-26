@@ -1,4 +1,4 @@
-/* 쀼베이비 새 원본 6판 — 화면 코드 (깃허브 주소 · 저장 = 가족 Apps Script 창구 doPost) */
+/* 쀼베이비 새 원본 7판 — 화면 코드 (깃허브 주소 · 저장 = 가족 Apps Script 창구 doPost) */
 (function(){
 'use strict';
 var CFG = window.BB_CFG || {};
@@ -55,7 +55,7 @@ var AT = 0, KEEP_T, NOKEEP = false, PRIVOK = false;
 function persist(now){
   if (DEMO || NOKEEP || !ST) return; clearTimeout(KEEP_T); if (!now){ KEEP_T = setTimeout(function(){ persist(true); }, 300); return; }
   var d = {}; Object.keys(DIRTY).concat(Object.keys(BUSY)).forEach(function(k){ d[k] = BASE[k] === undefined ? null : BASE[k]; });
-  try { localStorage.setItem('bb-cache', JSON.stringify({at:AT, st:ST, dirty:d, priv:PRIV})); } catch (e) { try { localStorage.removeItem('bb-img'); } catch (x) {} }
+  try { localStorage.setItem('bb-cache', JSON.stringify({at:AT, st:ST, dirty:d, priv:PRIV, g:GC})); } catch (e) { try { localStorage.removeItem('bb-img'); } catch (x) {} }
 }
 function persistImg(){
   if (DEMO || NOKEEP) return; var o = {}, n = 0;
@@ -65,7 +65,7 @@ function persistImg(){
 function wipe(){ clearTimeout(KEEP_T); ['bb-cache','bb-img'].forEach(function(k){ localStorage.removeItem(k); }); }
 function restore(){
   var c; try { c = JSON.parse(localStorage.getItem('bb-cache')); } catch (e) {} if (!c || !c.st) return false;
-  ST = c.st; AT = c.at || 0; PRIV = c.priv || {};
+  ST = c.st; AT = c.at || 0; PRIV = c.priv || {}; if (c.g && c.g.items) GC = c.g;
   SYNC_KEYS.forEach(function(k){ BASE[k] = clone(ST[k]); });
   Object.keys(c.dirty || {}).forEach(function(k){ BASE[k] = c.dirty[k] === null ? undefined : c.dirty[k]; DIRTY[k] = true; SEQ[k] = 1; });
   try { Object.assign(IMG, JSON.parse(localStorage.getItem('bb-img')) || {}); } catch (e) {}
@@ -142,7 +142,7 @@ function load(){
     if (!ME() && !DEMO){ showWho(); return; }
     paint();
     if (stage0 && stage0 !== stage()) toast((ME() ? OTHER() + '의 휴대폰에서 ' : '') + '화면을 「' + STAGES[stage()] + '」로 바꿨습니다.');
-    if (!DEMO && !PRIVOK) api('content').then(function(r){ if (r && r.content){ PRIVOK = true; var same = JSON.stringify(PRIV) === JSON.stringify(r.content); PRIV = r.content; persist(); if (!same) paint(); } }).catch(function(){});
+    gcMain(); if (!DEMO && !PRIVOK) api('content').then(function(r){ if (r && r.content){ PRIVOK = true; var same = JSON.stringify(PRIV) === JSON.stringify(r.content); PRIV = r.content; persist(); if (!same) paint(); } }).catch(function(){});
   }).catch(function(e){ LOADING = null; throw e; });
   return LOADING;
 }
@@ -163,7 +163,7 @@ function check(){
   if (!ST){ if (!DEMO) boot(); return; }
   if (tick()) paint();
   if (DEMO) return;
-  calClean(); calAuto(); if (SWREG && Date.now() - SWREG.at > 600000){ SWREG.at = Date.now(); SWREG.r.update().catch(function(){}); }
+  calClean(); calAuto(); gcMain(); if (SWREG && Date.now() - SWREG.at > 600000){ SWREG.at = Date.now(); SWREG.r.update().catch(function(){}); }
   if (STALE){ load().catch(offline); return; }
   api('rev').then(function(r){ if (r && r.rev && r.rev !== ST.rev) return load(); if (r && r.rev){ AT = Date.now(); if (/오프라인/.test($('#sync').textContent)) setSync('최신'); } }).catch(offline);
 }
@@ -378,10 +378,11 @@ function noteHtml(){
 }
 function soonDues(){ return privDues().filter(function(x){ return !x.done && x.left >= 0 && x.left <= 7; }); }
 /* 쉬어 가기: 다음 일정 하나와 한마디만. 가임기·할 일·성장 그림·숫자 없음 */
+var CALB1 = '<button class="tolink" data-go="cal">달력 보기</button>';
 function vRest(){
   var ev = upcoming(60)[0], soon = soonDues();
   return '<div class="home rest"><div class="colA">' + newsHtml() + '<section class="card hush">' + (CFG.art && CFG.art.empty && CFG.art.empty.night ? '<img alt="" src="' + CFG.art.empty.night + '">' : '') + '<p class="h">오늘은 천천히</p><p>필요한 것만 보여 드립니다.</p></section></div><div class="colB">' +
-    (ev ? card('다음 일정', '<ul class="list">' + shown(ev) + '</ul>') : '') + (soon.length ? card('확인할 기한', '<ul class="list">' + soon.map(dueLi).join('') + '</ul>') : '') + askHtml() + noteHtml() +
+    (ev ? card('다음 일정', '<ul class="list">' + shown(ev) + '</ul>', CALB1) : '') + (soon.length ? card('확인할 기한', '<ul class="list">' + soon.map(dueLi).join('') + '</ul>') : '') + askHtml() + noteHtml() + (ev ? '' : '<button class="btn ghost wide" data-go="cal">달력 보기</button>') +
     '<button class="btn ghost wide" data-act="stage" data-id="prep">준비 화면으로 돌아가기</button></div></div>';
 }
 function vHome(){
@@ -405,7 +406,7 @@ function vHome(){
     card('일정 · 할 일',
       (evs.length ? '<ul class="list">' + evs.map(shown).join('') + '</ul>' : empty('2주 안에 일정이 없습니다.')) +
       (soon.length ? '<ul class="list">' + soon.map(dueLi).join('') + '</ul>' : '') +
-      (birthday ? '' : '<h3>' + (wk ? '이번 주 할 일' : '오늘 할 일') + '</h3>' + (todos.length ? '<ul class="list">' + todos.map(todoLi).join('') + '</ul>' : empty(wk ? '이번 주에 할 일이 없습니다.' : '남은 할 일이 없습니다.'))), '2주') +
+      (birthday ? '' : '<h3>' + (wk ? '이번 주 할 일' : '오늘 할 일') + '</h3>' + (todos.length ? '<ul class="list">' + todos.map(todoLi).join('') + '</ul>' : empty(wk ? '이번 주에 할 일이 없습니다.' : '남은 할 일이 없습니다.'))), CALB1) +
     butler(bl, birthday ? '기쁨' : evNow ? (evs[0].type === '병원' ? '기본' : '놀람') : cy.s && cy.s.fer ? '생각' : !todos.length ? '졸림' : '기본') + askHtml() + noteHtml() +
     '<div class="row2">' +
       '<button class="card mini" data-go="taste:cup"><span>' + (sg === 'preg' ? '아내의 ' : '') + '오늘의 한 잔</span><b>' + cups.n + '잔</b><span>' + (cups.mg ? '카페인 약 ' + cups.mg + 'mg' : '디카페인 제외') + '</span></button>' +
@@ -427,14 +428,30 @@ function todoLi(t){
   return '<li><button class="chk" aria-pressed="' + on + '" aria-label="' + esc(t[2]) + (on ? ' 완료 취소' : ' 완료') + '" data-act="todo" data-id="' + t[0] + '"></button>' +
     '<div class="t"><div' + (on ? ' class="done"' : '') + '>' + esc(t[2]) + '</div>' + (t[3] && SUB.full ? '<small>' + esc(t[3]) + (function(x){ return x && !on ? ' · ' + (x.s > TODAY ? md(x.s) + '부터' : md(x.e) + '까지') : ''; })(span(t)) + '</small>' : '') + '</div><span class="who">' + t[1] + '</span></li>';
 }
+/* ---------- 구글 캘린더에 직접 넣은 일정 ---------- 보기만. 3개월 전 ~ 11개월 뒤를 10분마다, 그 밖의 달은 볼 때 받음 */
+var GC = {items:[], at:{}}, GCB = {};
+function gcGet(k, from, to, ms){
+  if (DEMO || LOGIN || !ST || GCB[k] || Date.now() - (GC.at[k] || 0) < ms) return; GCB[k] = true;
+  api('gcal', {from:from, to:to}).then(function(r){
+    GCB[k] = false; if (!r || r.ok === false || !r.items){ GC.at[k] = Date.now() - ms + 60000; return; }
+    var old = GC.items.filter(function(x){ return x.end >= from && x.date <= to; }), same = JSON.stringify(old) === JSON.stringify(r.items);
+    GC.items = GC.items.filter(function(x){ return old.indexOf(x) < 0; }).concat(r.items); GC.at[k] = Date.now(); persist(); if (!same && (VIEW === 'cal' || VIEW === 'home')) paint();
+  }).catch(function(){ GCB[k] = false; GC.at[k] = Date.now() - ms + 60000; });
+}
+function gcSpan(){ var a = new Date(TODAY.getFullYear(), TODAY.getMonth() - 3, 1), b = new Date(TODAY.getFullYear(), TODAY.getMonth() + 11, 0); return [ymd(a), ymd(b)]; }
+function gcMain(){ var r = gcSpan(); gcGet('main', r[0], r[1], 600000); }
+function gcMonth(m){ var r = gcSpan(), a = m + '-01', b = ymd(new Date(+m.slice(0,4), +m.slice(5), 0)); if (a < r[0] || a > r[1]) gcGet(m, a, b, 600000); }
+function gEv(x, d){ return {id:x.id, title:x.title, date:d || x.date, time:d && d > x.date ? '' : x.time, end:x.end, type:'구글', who:'', g:1}; }
+function gUp(from){ return GC.items.filter(function(x){ return x.end >= from; }).map(function(x){ return gEv(x, x.date < from ? from : x.date); }); }
+
 function upcoming(days){
-  return (ST.events || []).filter(function(e){ var d = diff(pd(e.date), TODAY); return d >= 0 && d <= days; })
+  return (ST.events || []).concat(gUp(T0)).filter(function(e){ var d = diff(pd(e.date), TODAY); return d >= 0 && d <= days; })
     .sort(function(a,b){ return (a.date + (a.time||'')) < (b.date + (b.time||'')) ? -1 : 1; });
 }
 function evLi(e, del){
   var d = pd(e.date), n = diff(d, TODAY);
   return '<li class="ev"><div class="d">' + d.getDate() + '<small>' + (n === 0 ? '오늘' : n === 1 ? '내일' : WD[d.getDay()]) + '</small></div>' +
-    ed('events', e.id, '<div>' + esc(e.title) + '</div><small>' + (e.time ? esc(e.time) + ' · ' : '종일 · ') + esc(e.who || '함께') + (e.type && e.type !== '기타' ? ' · ' + esc(e.type) : '') + (e.memo ? ' · ' + esc(e.memo) : '') + (e.type === '병원' ? visitNote(e.id) : '') + '</small>', e.type === '병원' ? 'visit' : '') + (del ? delBtn('evdel', e.id, e.title) : '') + '</li>';
+    (e.g ? '<div class="t"><div>' + esc(e.title) + '</div><small>' + (e.time ? esc(e.time) : '종일') + (e.end > e.date ? ' · ' + md(pd(e.end)) + '까지' : '') + ' · 구글</small></div>' : ed('events', e.id, '<div>' + esc(e.title) + '</div><small>' + (e.time ? esc(e.time) + ' · ' : '종일 · ') + esc(e.who || '함께') + (e.type && e.type !== '기타' ? ' · ' + esc(e.type) : '') + (e.memo ? ' · ' + esc(e.memo) : '') + (e.type === '병원' ? visitNote(e.id) : '') + '</small>', e.type === '병원' ? 'visit' : '')) + (del && !e.g ? delBtn('evdel', e.id, e.title) : '') + '</li>';
 }
 /* 진료 하루 카드 */
 function visitOf(id){ return ST.plan.visits.filter(function(x){ return x.id === id; })[0]; }
@@ -590,20 +607,62 @@ function vTaste(){
 function listOf(arr, row){ arr = arr || []; return arr.length ? '<ul class="list">' + arr.map(function(x){ return '<li>' + row(x) + '</li>'; }).join('') + '</ul>' : empty('아직 없습니다.'); }
 
 /* ---------- 일정 ---------- */
+var CD = '', CM = '';                                        // 달력에서 고른 날 · 보고 있는 달
+function calAt(d){ CD = d; CM = d.slice(0, 7); SUB.calv = 'grid'; }
+function byTime(a, b){ return (a.date + (a.time || '')) < (b.date + (b.time || '')) ? -1 : 1; }
+/* 그날의 것: 앱 일정 · 구글 일정 · 할 일 기한(임신 중·출산 후) */
+function dayBox(from, to){
+  var o = {}, put = function(d, k, x){ if (d < from || d > to) return; (o[d] = o[d] || {ev:[], due:[]})[k].push(x); };
+  (ST.events || []).forEach(function(e){ put(e.date, 'ev', e); });
+  GC.items.forEach(function(x){ if (x.end < from || x.date > to) return; for (var d = x.date < from ? from : x.date; d <= x.end && d <= to; d = ymd(add(pd(d), 1))) put(d, 'ev', gEv(x, d)); });
+  calItems().forEach(function(x){ put(x.date, 'due', x); });
+  return o;
+}
+/* 다음 생리 예정만. 가임기는 「준비」에서만 보임 */
+function perDay(){
+  if (stage() !== 'prep') return function(){ return false; }; var c = cycleInfo(); if (c.none || c.s.late) return function(){ return false; };
+  var a = ymd(c.next), b = ymd(add(c.next, c.plen - 1)); return function(d){ return d >= a && d <= b; };
+}
 function vCal(){
-  var evs = (ST.events || []).slice().sort(function(a,b){ return (a.date + (a.time||'')) < (b.date + (b.time||'')) ? -1 : 1; });
-  var past = curTab('calp', 'next') === 'past';
-  var list = evs.filter(function(e){ return past ? e.date < T0 : e.date >= T0; }); if (past) list.reverse();
+  if (!CD) calAt(T0); var v = curTab('calv', 'grid'), h = tabs('calv', [['grid','달력'],['list','목록']]);
+  return h + (v === 'list' ? calList() : calGrid());
+}
+function calGrid(){
+  var y = +CM.slice(0,4), m = +CM.slice(5), n = new Date(y, m, 0).getDate(), lead = new Date(y, m - 1, 1).getDay(), last = CM + '-' + String(n).padStart(2,'0'); gcMonth(CM);
+  var box = dayBox(CM + '-01', last), per = perDay(), g = '', anyPer = false, anyDue = false, anyG = false, i;
+  for (i = 0; i < 7; i++) g += '<span class="wd" aria-hidden="true">' + WD[i] + '</span>';
+  for (i = 0; i < lead; i++) g += '<span></span>';
+  for (i = 1; i <= n; i++){
+    var d = CM + '-' + String(i).padStart(2,'0'), b = box[d] || {ev:[], due:[]}, p = per(d), w = (lead + i - 1) % 7, dot = b.ev.slice().sort(byTime).map(function(e){ return e.g ? 'g' : e.type === '병원' ? 'h' : 'o'; }).concat(b.due.map(function(){ return 'u'; }));
+    anyPer = anyPer || p; anyDue = anyDue || b.due.length; anyG = anyG || dot.indexOf('g') >= 0;
+    g += '<button class="' + (p ? 'per ' : '') + (d === T0 ? 'tdy ' : '') + (w === 0 ? 'sun' : '') + '" data-act="day" data-id="' + d + '" aria-pressed="' + (d === CD) + '"' + (d === T0 ? ' aria-current="date"' : '') + ' aria-label="' + m + '월 ' + i + '일 ' + WD[w] + '요일' + (d === T0 ? ' 오늘' : '') + (b.ev.length ? ', 일정 ' + b.ev.length + '개' : '') + (b.due.length ? ', 할 일 기한 ' + b.due.length + '개' : '') + (p ? ', 생리 예정' : '') + '">' + i +
+      '<span class="dots">' + dot.slice(0, 3).map(function(x){ return '<i class="' + x + '"></i>'; }).join('') + (dot.length > 3 ? '<em>+</em>' : '') + '</span></button>';
+  }
+  var B = box[CD] || (CD.slice(0,7) === CM ? null : dayBox(CD, CD)[CD]) || {ev:[], due:[]}, ev = B.ev.slice().sort(byTime), hasG = ev.some(function(e){ return e.g; }), c = CD.split('-').map(Number);
+  return card(y + '년 ' + m + '월', '<div class="mbar"><button data-act="mon" data-n="-1" aria-label="이전 달">‹</button>' + (CD === T0 && CM === T0.slice(0,7) ? '' : '<button data-act="day" data-id="' + T0 + '">오늘</button>') + '<button data-act="mon" data-n="1" aria-label="다음 달">›</button></div>' +
+      '<div class="mon" role="group" aria-label="' + y + '년 ' + m + '월 달력">' + g + '</div><div class="legend"><span><b class="h"></b>병원</span><span><b class="o"></b>다른 일정</span>' + (anyG ? '<span><b class="g"></b>구글</span>' : '') + (anyDue ? '<span><b class="u"></b>할 일 기한</span>' : '') + (anyPer ? '<span><b class="lg-per"></b>생리 예정</span>' : '') + '</div>', '', 'mcal') +
+    card(mdw(CD), (ev.length || B.due.length ? '<ul class="list">' + ev.map(function(e){ return evLi(e, true); }).join('') + B.due.map(function(x){ return '<li class="ev"><div class="d"><small>기한</small></div><div class="t"><div>' + esc(x.title.replace(/^\[할 일\] /, '')) + '</div>' + (x.desc ? '<small>' + esc(x.desc) + '</small>' : '') + '</div></li>'; }).join('') + '</ul>' : empty('이 날은 일정이 없습니다.')) +
+      (hasG ? '<p class="fine">「구글」 일정은 <a href="https://calendar.google.com/calendar/r/day/' + c.join('/') + '" target="_blank" rel="noopener">구글 캘린더</a>에서 고칩니다.</p>' : '') +
+      '<button class="btn wide" data-act="evnew" data-id="' + CD + '">이 날에 일정 넣기</button>', CD === T0 ? '오늘' : '');
+}
+function calList(){
+  var past = curTab('calp', 'next') === 'past', all = (ST.events || []).concat(past ? GC.items.filter(function(x){ return x.end < T0; }).map(function(x){ return gEv(x); }) : gUp(T0)).sort(byTime);
+  var list = all.filter(function(e){ return past ? e.date < T0 : e.date >= T0; }); if (past) list.reverse();
   var groups = {}, order = [];
   list.slice(0, LIM.cal || 60).forEach(function(e){ var k = e.date.slice(0, 7); if (!groups[k]){ groups[k] = []; order.push(k); } groups[k].push(e); });
-  var h = card('일정 추가', '<form class="frm" data-form="event"><label class="w2">제목<input name="title" maxlength="120" required placeholder="예: 산부인과 진료"></label>' +
-    '<label>날짜<input type="date" name="date" value="' + T0 + '" required></label><label>시간<input type="time" name="time"></label>' +
-    '<label>누구' + whoSel('who', '함께', ['함께','아내','남편']) + '</label><label>종류<select name="type"><option>병원</option><option>행정</option><option>준비</option><option>우리</option><option>기타</option></select></label>' +
-    '<button class="btn">추가</button></form>', '가족 캘린더에 함께 등록');
-  h += '<p class="fine">일정을 누르면 고칠 수 있습니다. 병원 일정은 진료 카드가 열립니다.</p>' + tabs('calp', [['next','다가오는 일정'],['past','지난 일정']]);
-  h += order.length ? order.map(function(k){ return card(+k.slice(0,4) + '년 ' + (+k.slice(5)) + '월', '<ul class="list">' + groups[k].map(function(e){ return evLi(e, true); }).join('') + '</ul>'); }).join('') + moreBtn('cal', list.length, 60) : card(past ? '지난 일정' : '다가오는 일정', emptyArt('cal', '덕봇이 일정표를 비워 두고 기다리는 중입니다.'));
-  return h;
+  return '<button class="btn wide" data-act="evnew" data-id="' + T0 + '">일정 넣기</button>' + tabs('calp', [['next','다가오는 일정'],['past','지난 일정']]) +
+    (order.length ? order.map(function(k){ return card(+k.slice(0,4) + '년 ' + (+k.slice(5)) + '월', '<ul class="list">' + groups[k].map(function(e){ return evLi(e, true); }).join('') + '</ul>'); }).join('') + moreBtn('cal', list.length, 60) : card(past ? '지난 일정' : '다가오는 일정', emptyArt('cal', '덕봇이 일정표를 비워 두고 기다리는 중입니다.')));
 }
+function openNew(d){
+  var s = $('#sheet'); s.innerHTML = '<form class="frm" data-form="event"><h2>일정 넣기</h2><label class="w2">제목<input name="title" maxlength="120" required placeholder="예: 산부인과 진료"></label>' +
+    '<label>날짜<input type="date" name="date" value="' + d + '" required></label><label>시간<input type="time" name="time"></label>' +
+    '<label>누구' + whoSel('who', '함께', ['함께','아내','남편']) + '</label><label>종류<select name="type"><option>병원</option><option>행정</option><option>준비</option><option>우리</option><option>기타</option></select></label>' +
+    '<p class="fine w2">가족 구글 캘린더에도 함께 들어갑니다.</p><div class="acts w2"><button type="button" class="btn ghost" data-act="dlgclose">취소</button><button class="btn">저장</button></div></form>';
+  openDlg(s);
+}
+function monStep(n){ var d = new Date(+CM.slice(0,4), +CM.slice(5) - 1 + n, 1); CM = ymd(d).slice(0, 7); CD = CM === T0.slice(0,7) ? T0 : CM + '-01'; render(); }
+(function(){ var x = null, y; document.addEventListener('touchstart', function(e){ var t = e.touches; x = t.length === 1 && e.target.closest && e.target.closest('.mon') ? t[0].clientX : null; y = t[0].clientY; }, {passive:true});
+  document.addEventListener('touchend', function(e){ if (x === null) return; var t = e.changedTouches[0], a = t.clientX - x; x = null; if (Math.abs(a) > 60 && Math.abs(a) > 2 * Math.abs(t.clientY - y)) monStep(a < 0 ? 1 : -1); }); })();
 
 /* ---------- 기록 ---------- */
 var IMG = {};
@@ -661,7 +720,7 @@ function vMore(){
     h += card('시트에 보관만 하는 것', '<ul class="list">' + [['조리원 후보 점수·후기','가족 시트의 「조리원」 「조리원점수」 「우리후기」'],['옛 체크리스트·휴직 계산값','새 화면은 이번 주 할 일과 날짜 3개로 대신함']]
       .map(function(x){ return '<li><div class="t"><div>' + x[0] + '</div><small>' + x[1] + '</small></div></li>'; }).join('') + '</ul>');
   } else {
-    h += card('앱 정보', '<p class="fine">쀼베이비 새 원본 ' + esc(CFG.ver || '6') + '판(' + esc(CFG.build || '') + ') · 그림: Gemini 생성(두리) · 덕봇 그림: 직접 제작<br>저장: 가족 구글 시트 · 사진: 가족 드라이브 · 건강 기록은 가족 시트에만 저장<br>글꼴: 고운돋움·주아·나눔손글씨 펜 (SIL 오픈 폰트 라이선스)</p>');
+    h += card('앱 정보', '<p class="fine">쀼베이비 새 원본 ' + esc(CFG.ver || '7') + '판(' + esc(CFG.build || '') + ') · 그림: Gemini 생성(두리) · 덕봇 그림: 직접 제작<br>저장: 가족 구글 시트 · 사진: 가족 드라이브 · 건강 기록은 가족 시트에만 저장<br>글꼴: 고운돋움·주아·나눔손글씨 펜 (SIL 오픈 폰트 라이선스)</p>');
     var bk = ST.backup;
     h += card('백업과 되살리기', '<p class="fine">' + (bk && bk.at ? '마지막 백업 ' + mdw(ymd(new Date(bk.at))) + ' · 사진 ' + bk.photos + '장 확인' + (bk.miss ? ' · <b>드라이브에서 찾지 못한 사진 ' + bk.miss + '장</b>' : '') : '가족 시트를 매주 한 번 자동으로 복사합니다. 사진 점검 결과는 다음 백업 뒤에 보입니다.') + '</p>' +
       '<details><summary>자료가 사라졌을 때</summary><ul class="list"><li><div class="t"><div>글·일정·기록</div><small>가족 드라이브 「쀼베이비 → 백업」에서 날짜가 붙은 시트를 열어 필요한 줄을 지금 시트에 복사</small></div></li><li><div class="t"><div>사진</div><small>가족 드라이브 휴지통에서 30일 안에 복원. 휴지통까지 비운 사진은 되살릴 수 없음</small></div></li></ul></details>');
@@ -698,7 +757,7 @@ function vAid(){
 
 /* ---------- 그리기 ---------- */
 /* 넓은 화면(폴드8 펼침): 왼쪽 입력 · 오른쪽 목록 2열. 좁은 화면은 순서 그대로 한 줄 */
-var ADDF = 'form[data-form="rec"],form[data-form="event"],form[data-form="health"],form[data-form="coffee"],form[data-form="want"],form[data-form="note"]';
+var ADDF = 'form[data-form="rec"],form[data-form="health"],form[data-form="coffee"],form[data-form="want"],form[data-form="note"]';
 function cols(h){
   var t = document.createElement('template'); t.innerHTML = h; var k = [].slice.call(t.content.children), i = 0, isC = function(e){ return e.classList.contains('card'); };
   while (k[i] && !isC(k[i])) i++;
@@ -741,7 +800,7 @@ function paint(){
 document.addEventListener('change', function(e){ if (e.target.type !== 'file' || !e.target.closest('.picks')) return; var f = e.target.form, n = chosen(f), p = $('.picked', f); p.hidden = !n.length; p.textContent = n.length ? '고른 파일 ' + n.length + '개: ' + n.map(function(x){ return x.name; }).join(', ').slice(0, 80) : ''; });
 document.addEventListener('toggle', function(e){ var m = e.target.matches && e.target.matches('#view details.card') && $('summary', e.target).textContent.match(/^(.+) \d+가지$/); if (m) LIM['d_' + m[1]] = e.target.open; }, true);
 function sent(f){ f._ed = false; delete DRAFT[f.dataset.form]; }
-function go(v, sub){ if (LOGIN || !ST) return; tick(); keep(); var from = VIEW; VIEW = v; if (sub){ var a = sub.split(':'); SUB[a[0] === v ? v : a[0]] = a[1]; } hist(from); render(); scrollTo(0, 0); }
+function go(v, sub){ if (LOGIN || !ST) return; tick(); keep(); var from = VIEW; VIEW = v; if (v === 'cal' && from !== 'cal') calAt(T0); if (sub){ var a = sub.split(':'); SUB[a[0] === v ? v : a[0]] = a[1]; } hist(from); render(); scrollTo(0, 0); }
 /* 뒤로 가기: 창이 열려 있으면 창을 닫고, 다른 화면이면 홈으로, 홈이면 앱을 나감 */
 function hist(from){
   var st = history.state || {}, n = {v:VIEW, s:SUB[VIEW] || '', h:st.h};
@@ -884,6 +943,9 @@ document.addEventListener('click', function(e){
   if (a === 'reload'){ location.reload(); return; }
   if (a === 'edit'){ openEdit(b.dataset.k, id); return; }
   if (a === 'visit'){ openVisit(id); return; }
+  if (a === 'day'){ calAt(id); render(); return; }
+  if (a === 'mon'){ monStep(+b.dataset.n); return; }
+  if (a === 'evnew'){ openNew(id); return; }
   if (a === 'ans'){ var q0 = pick('note', id); if (q0){ q0.ans = b.dataset.n; save('note'); render(); toast('답을 전했습니다', function(){ q0 = pick('note', id); if (q0) q0.ans = ''; save('note'); render(); }); } return; }
   if (a === 'photo'){ openPhoto(id, +b.dataset.n); return; }
   if (a === 'pv'){ stepPhoto(+b.dataset.n); return; }
@@ -1007,7 +1069,7 @@ document.addEventListener('submit', function(e){
   if (!one){ toast('내용을 넣어 주세요'); return; }
   if (to === '일정'){ ST.events = ST.events.concat([{id:uid('e'), title:one.slice(0, 120), date:dt, time:'', type:'기타', who:'함께', memo:u && tx ? u : '', by:ME(), at:Date.now()}]); save('events'); }
   else { if (to === '같이 볼 영상') T.videos = T.videos.concat([{id:uid('v'), title:one.slice(0, 80), url:u, done:false}]); else if (to === '먹고 싶은 것') T.foods = T.foods.concat([{id:uid('f'), name:one.slice(0, 30), who:'둘 다', note:(one.length > 30 ? one.slice(30) + ' ' : '').slice(0, 80) || u.slice(0, 80), eats:[]}]); else T.dreams = T.dreams.concat([{id:uid('d'), title:one.slice(0, 60), done:false}]); save('taste'); }
-  d.close(); if (to === '일정') go('cal'); else go('taste', 'taste:want'); toast('「' + to + '」에 넣었습니다');
+  d.close(); if (to === '일정'){ go('cal'); calAt(dt); render(); } else go('taste', 'taste:want'); toast('「' + to + '」에 넣었습니다');
 });
 
 var LASTSUB = {};
@@ -1034,7 +1096,7 @@ document.addEventListener('submit', function(e){
     save('taste'); toast('넣었습니다'); }
   else if (k === 'tel'){ if ([v.t1, v.t2].some(function(x){ return x && !/^\+?[0-9][0-9\- ]{2,}$/.test(x); })){ toast('전화번호는 숫자로 넣어 주세요'); return; } ['n1','t1','n2','t2'].forEach(function(x){ var y = /^t/.test(x) ? v[x].replace(/ /g, '-') : v[x]; if (y) ST.plan.tel[x] = y; else delete ST.plan.tel[x]; }); save('plan'); toast('저장했습니다'); }
   else if (k === 'lv'){ ST.plan.lv = {}; if (isD(v.from)) ST.plan.lv.from = v.from; if (+v.months) ST.plan.lv.months = Math.min(18, Math.max(1, Math.round(+v.months))); save('plan'); toast('저장했습니다'); }
-  else if (k === 'event'){ ST.events = (ST.events || []).concat([{id:uid('e'), title:v.title, date:v.date, time:v.time, type:v.type, who:v.who, memo:'', by:by, at:Date.now()}]); save('events'); toast('일정을 넣었습니다'); }
+  else if (k === 'event'){ if (!v.title || !isD(v.date)){ toast('제목과 날짜를 넣어 주세요'); return; } ST.events = (ST.events || []).concat([{id:uid('e'), title:v.title, date:v.date, time:v.time, type:v.type, who:v.who, memo:'', by:by, at:Date.now()}]); save('events'); if (isD(v.date)){ CD = v.date; CM = CD.slice(0, 7); } $('#sheet').close(); toast('일정을 넣었습니다'); }
   else if (k === 'note'){ ST.note.items = (ST.note.items || []).concat([{id:uid('n'), from:by, text:v.text, at:Date.now(), ask:!!(e.submitter && e.submitter.value === 'ask')}]); save('note'); toast(e.submitter && e.submitter.value === 'ask' ? '덕봇이 전하겠습니다' : '한마디를 남겼습니다'); }
   else if (k === 'local'){ if (!/^(아내|남편)$/.test(v.me)){ toast('누구의 휴대폰인지 골라 주세요'); return; } localStorage.setItem('bb-me', v.me); localStorage.setItem('bb-theme', v.theme); localStorage.setItem('bb-fs', v.fs); theme(); toast('저장했습니다'); }
   else if (k === 'settings'){ if (!saveDates(v)) return; toast('저장했습니다'); }

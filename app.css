@@ -138,3 +138,24 @@ summary{min-height:44px;display:flex;align-items:center;cursor:pointer;color:var
 #savebar[hidden]{display:none}#savebar .btn{flex:1}#savebar p{margin:0;flex:1 1 100%;font-size:var(--s14)}
 #toast{z-index:6;border-radius:18px}
 .login{overflow-wrap:break-word}
+
+/* 3판: 고치기 창 · 사진 크게 보기 · 되돌리기 · 새 소식 */
+.ed{cursor:pointer;min-height:44px;display:flex;flex-direction:column;justify-content:center}
+.recs .t .ed{flex:none}
+#toast.act{pointer-events:auto}#toast button{min-height:44px;min-width:44px;margin:-6px -8px -6px 4px;padding:0 10px;border:0;background:none;color:inherit;font:inherit;text-decoration:underline;white-space:nowrap;cursor:pointer}
+dialog{color:var(--ink);border:0;padding:0}
+#sheet{width:min(560px,100vw);max-width:100vw;max-height:88dvh;margin:auto auto 0;background:var(--card);border-radius:var(--r2) var(--r2) 0 0;padding:16px 16px calc(16px + env(safe-area-inset-bottom));overflow:auto}
+#sheet h2{grid-column:1/-1;font-family:var(--f-title);font-weight:400;font-size:var(--s20);margin:0 0 4px}
+#sheet .acts{grid-column:1/-1}#sheet .frm{margin:0}
+dialog::backdrop{background:rgba(20,17,14,.6)}
+.pics{grid-column:1/-1;display:flex;gap:10px;flex-wrap:wrap}.pics img{width:56px;height:56px;object-fit:cover;border-radius:8px}
+#viewer{width:100vw;height:100dvh;max-width:100vw;max-height:100dvh;margin:0;background:#14110e;color:#f2ebdf}
+#viewer[open]{display:flex;flex-direction:column}
+.pv{flex:1;min-height:0;display:grid;place-items:center;touch-action:pan-y pinch-zoom}.pv img{max-width:100vw;max-height:100%;object-fit:contain}.pv img.soft{filter:blur(3px);width:100%;height:100%}.pv p{text-align:center;padding:16px}
+.pvbar{display:flex;align-items:center;gap:8px;padding:8px 12px calc(8px + env(safe-area-inset-bottom))}.pvbar span{flex:1;text-align:center;font-size:var(--s14)}
+.pvbar button{width:48px;height:48px;border:0;border-radius:50%;background:#2f2a24;color:inherit;font-size:24px;cursor:pointer}.pvbar button:disabled{opacity:.3}
+.th{border:0;background:none;padding:0;min-width:72px;min-height:44px;cursor:pointer}
+.butler.news{width:100%;border:1px solid var(--olive);text-align:left;font-size:var(--s14);cursor:pointer}
+.nav button{position:relative}.nav button.dot::after{content:'';position:absolute;top:8px;left:calc(50% + 10px);width:9px;height:9px;border-radius:50%;background:var(--terra)}
+.only-num[hidden]{display:none!important}
+@media (min-width:700px){#sheet{margin:auto;border-radius:var(--r2)}}

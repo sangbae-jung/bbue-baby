@@ -7,13 +7,13 @@
 <meta name="text-scale" content="scale">
 <meta name="robots" content="noindex">
 <title>쀼베이비</title>
-<script>/* 밤 화면이면 그리기 전에 어두운 바탕부터 */try{var t=localStorage.getItem("bb-theme")||"auto";if(t==="night"||t==="auto"&&matchMedia("(prefers-color-scheme: dark)").matches){document.documentElement.dataset.theme="night";document.documentElement.style.background="#1D1A17";document.querySelector("meta[name=theme-color]").content="#1D1A17"}}catch(e){}</script>
+<script>/* 그리기 전에 고른 테마의 바탕색부터 */try{var t=localStorage.getItem("bb-theme")||"auto",n=t==="night"||t==="auto"&&matchMedia("(prefers-color-scheme: dark)").matches,g=JSON.parse(localStorage.getItem("bb-bg"))||["#F5EFE4","#1D1A17"];document.documentElement.dataset.theme=n?"night":"paper";document.documentElement.style.background=g[n?1:0];document.querySelector("meta[name=theme-color]").content=g[n?1:0]}catch(e){}</script>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
 <link rel="preload" href="font-gowun.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="font-jua.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="app.css?v=12.3-20261227-2eb531">
+<link rel="stylesheet" href="app.css?v=13-20261227-8a4df6">
 </head>
 <body>
 <main class="app">
@@ -33,7 +33,7 @@
 <div id="upbar" role="status" hidden></div>
 <div id="savebar" role="alert" hidden></div>
 <div id="toast" role="status"></div>
-<script>window.BB_CFG={"exec": "https://script.google.com/macros/s/AKfycbxm0ZTAkm6S7oPBxOMB5VDSFEd5uVgIySzD0y14hQVNKfo_Fbiq4E54d3MdKrSIO3tppg/exec", "ver": "12.3", "build": "20261227-2eb531", "art": {"grow": ["grow-01.webp", "grow-02.webp", "grow-03.webp", "grow-04.webp", "grow-05.webp", "grow-06.webp", "grow-07.webp", "grow-08.webp", "grow-09.webp", "grow-10.webp", "grow-11.webp", "grow-12.webp", "grow-13.webp", "grow-14.webp", "grow-15.webp", "grow-16.webp", "grow-17.webp", "grow-18.webp", "grow-19.webp", "grow-20.webp"], "duck": "duck-base.webp", "duckAll": {"기본": "duck-base.webp", "미안": "duck-sorry.webp", "놀람": "duck-wow.webp", "생각": "duck-think.webp", "졸림": "duck-sleepy.webp", "기쁨": "duck-joy.webp"}, "empty": {"cal": "empty-cal.webp", "album": "empty-album.webp", "night": "empty-night.webp"}}};</script>
-<script src="app.js?v=12.3-20261227-2eb531"></script>
+<script>window.BB_CFG={"exec": "https://script.google.com/macros/s/AKfycbxm0ZTAkm6S7oPBxOMB5VDSFEd5uVgIySzD0y14hQVNKfo_Fbiq4E54d3MdKrSIO3tppg/exec", "ver": "13", "build": "20261227-8a4df6", "art": {"grow": ["grow-01.webp", "grow-02.webp", "grow-03.webp", "grow-04.webp", "grow-05.webp", "grow-06.webp", "grow-07.webp", "grow-08.webp", "grow-09.webp", "grow-10.webp", "grow-11.webp", "grow-12.webp", "grow-13.webp", "grow-14.webp", "grow-15.webp", "grow-16.webp", "grow-17.webp", "grow-18.webp", "grow-19.webp", "grow-20.webp"], "duck": "duck-base.webp", "duckAll": {"기본": "duck-base.webp", "미안": "duck-sorry.webp", "놀람": "duck-wow.webp", "생각": "duck-think.webp", "졸림": "duck-sleepy.webp", "기쁨": "duck-joy.webp"}, "empty": {"cal": "empty-cal.webp", "album": "empty-album.webp", "night": "empty-night.webp"}, "scene": {"drip": ["scene-drip-l.webp", "scene-drip-d.webp"], "nyc": ["scene-nyc-l.webp", "scene-nyc-d.webp"]}}};</script>
+<script src="app.js?v=13-20261227-8a4df6"></script>
 </body>
 </html>

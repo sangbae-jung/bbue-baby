@@ -397,6 +397,10 @@ function whoSel(name, val, opts){ opts = opts || ['아내','남편']; return '<s
 function delBtn(act, id, name){ return '<button class="x" data-act="' + act + '" data-id="' + esc(id) + '" aria-label="' + esc(name ? String(name).slice(0, 30) + ' ' : '') + '삭제">✕</button>'; }
 function shown(e){ return evLi(e, false); }
 function ed(k, id, inner, act){ return '<div class="t ed" role="button" tabindex="0" data-act="' + (act || 'edit') + '" data-k="' + k + '" data-id="' + esc(id) + '">' + inner + '</div>'; }
+var SKIN = 'paper', SKINS = {
+  paper:{n:'종이', w:'그림책 종이와 올리브', bg:['#F5EFE4','#1D1A17']},
+  drip:{n:'핸드드립', w:'창가 카페의 주문서', bg:['#E8D9C8','#1C120D'], am:'주문하신 오늘입니다', pm:'오늘도 잘 내렸습니다'},
+  nyc:{n:'맨해튼의 밤', w:'도시 옥상과 역 표지판', bg:['#E3E8F1','#0D1426'], am:'이번 역은 ○요일입니다', pm:'오늘 운행을 마칩니다'}};
 var LIM = {};
 function moreBtn(k, total, def){ var n = LIM[k] || def; return total > n ? '<button class="btn ghost wide" data-act="morelist" data-id="' + k + '" data-n="' + (n + def) + '">이전 기록 더 보기 (' + (total - n) + '건)</button>' : ''; }
 
@@ -424,6 +428,37 @@ function askHtml(){
   var l = asks(); return l.length ? '<div class="butler ask"><div class="face"><img alt="" src="' + duckImg('기본').replace('.webp', '-face.webp') + '"></div><div class="t"><p><b>' + OTHER() + '의 부탁을 전합니다</b></p>' + l.slice(0, 3).map(function(x){
     return '<p class="q">「' + esc(x.text) + '」</p><div class="acts"><button class="btn sm" data-act="ans" data-id="' + esc(x.id) + '" data-n="yes">할게요</button><button class="btn sm" data-act="ans" data-id="' + esc(x.id) + '" data-n="no">오늘은 어려워요</button></div>'; }).join('') + '</div></div>' : '';
 }
+/* 덕봇의 보고: 저녁 6시 전에는 오늘, 뒤에는 내일. 할 일은 하나만 권하고 「내일 다시」면 그날은 조용히(bb-duck, 휴대폰별) */
+function duckOff(){ var x = {}; try { x = JSON.parse(localStorage.getItem('bb-duck')) || {}; } catch (e) {} return x.d === T0 ? x.off : []; }
+function duckHush(k){ localStorage.setItem('bb-duck', JSON.stringify({d:T0, off:duckOff().concat([k])})); }
+function report(c){
+  var am = new Date().getHours() < 18, h0 = new Date().getHours(), off = duckOff(), tm = ymd(add(TODAY, 1)), sk = SKINS[SKIN], sc = scene(), l = [], acts = '', one = '', mood = am ? '기본' : '졸림';
+  var at = function(e){ return (e.date === T0 ? '오늘' : e.date === tm ? '내일' : mdw(e.date)) + ' ' + (e.time ? clock(e.time) + ', ' : '') + e.title; };
+  var a = c.evs.filter(function(e){ return e.date === T0; }), b = c.evs.filter(function(e){ return e.date === tm; }), next = am ? (a.length ? a : c.evs.slice(0, 1)) : b;
+  var head = c.birthday ? '어서 오십시오' + (ST.settings.nick ? ', ' + ST.settings.nick + '님' : '') : c.quiet ? '집안일은 제가 거들겠습니다' : sk.am ? (am ? sk.am.replace('○', WD[TODAY.getDay()]) : sk.pm) : '덕봇의 ' + (h0 < 12 ? '아침' : am ? '오늘' : '저녁') + ' 보고';
+  next.slice(0, 2).forEach(function(e){ l.push(at(e)); }); if (!am && !b.length) l.push('내일은 정해 둔 일정이 없습니다');
+  if (c.birthday) l = ['오늘은 할 일을 내어 드리지 않겠습니다'], mood = '기쁨';
+  else if (c.quiet) l.push('두 분은 편히 쉬십시오');
+  else {
+    var w = wx(am ? 0 : 1); if (w) l.push((am ? '' : '내일 ') + w + (/비|눈/.test(w) ? ' · 우산을 챙기십시오' : '')); if (c.fer && am) l.push('가임기입니다. 두 분 편한 대로 보내시면 됩니다');
+    var rn = am ? 0 : (ST.records || []).filter(function(r){ return r.date === T0; }).length; if (rn) l.push('오늘 남긴 기록 ' + rn + '건');
+    if (c.soon[0]) l.push(c.soon[0].t + ' · ' + (c.soon[0].left ? c.soon[0].left + '일 남음' : '오늘까지'));
+  }
+  var n = asks().length; if (n) l.push(OTHER() + '의 부탁 ' + n + '가지를 받아 두었습니다');
+  var v = c.birthday ? null : c.evs.filter(function(e){ return e.type === '병원' && !e.g && (e.date === tm || am && e.date === T0) && off.indexOf('v:' + e.id) < 0; })[0], t = c.left.filter(function(x){ return off.indexOf(x[0]) < 0; })[0];
+  if (v){ mood = '놀람'; one = '<small>' + (v.date === T0 ? '오늘' : '내일') + ' 병원에 가실 때</small><b>신분증과 받은 서류</b><span>' + (askLines(v.id) ? '물어볼 것 ' + askLines(v.id) + '가지를 적어 두셨습니다' : '물어볼 것을 적어 두시면 좋습니다') + '</span>';
+    acts = '<button class="btn" data-act="visit" data-k="events" data-id="' + esc(v.id) + '">물어볼 것 ' + (askLines(v.id) ? '보기' : '적기') + '</button><button class="btn sm" data-act="hush" data-id="v:' + esc(v.id) + '">챙겼어요</button>'; }
+  else if (am && !c.birthday && !c.quiet && t && off.indexOf('one') < 0){ var tel = our() && (our().tel || {})[t[0]];
+    one = '<small>' + (c.wk ? '이번 주' : '오늘') + '은 이것 하나</small><b>' + esc(t[2]) + '</b>';
+    acts = (tel ? '<a class="btn" href="tel:' + esc(tel) + '">전화 걸기</a>' : '') + '<button class="btn' + (tel ? ' sm' : '') + '" data-act="todo" data-id="' + t[0] + '">했어요</button><button class="btn sm" data-act="hush" data-id="one">내일 다시</button>'; }
+  else if (!am && !c.birthday) acts = '<button class="btn sm" data-go="taste">한마디 남기기</button>' + (b.length ? '<button class="btn sm" data-go="cal">내일 일정 보기</button>' : '');
+  if (!l.length) l.push(one ? '정해 둔 일정이 없는 날입니다' : '오늘은 챙길 일이 없습니다. 편히 쉬십시오');
+  if (c.wk && one) one = one.replace('이번 주은', '이번 주는');
+  var img = duckImg(mood), body = '<ul>' + l.slice(sc ? 1 : 0, 5).map(function(x){ return '<li>' + esc(x) + '</li>'; }).join('') + '</ul>' + (one ? '<div class="one">' + one + '</div>' : '') + (acts ? '<div class="acts">' + acts + '</div>' : '');
+  if (!sc) return ['', '<section class="card rp" aria-label="덕봇의 보고">' + (img ? '<img alt="덕봇" src="' + img + '">' : '') + '<div class="t"><b class="hd">' + esc(head) + '</b>' + body + '</div></section>'];
+  return ['<div class="scn"><img class="bgi" alt="" src="' + sc + '"><div class="bub"><b class="hd">' + esc(head) + '</b><span>' + esc(l[0]) + '</span></div>' + (img ? '<img class="dk" alt="덕봇" src="' + img + '">' : '') + '</div>', l.length > 1 || one || acts ? '<section class="card rp" aria-label="덕봇의 보고"><div class="t">' + body.replace('<ul></ul>', '') + '</div></section>' : ''];
+}
+function clock(t){ var h = +t.slice(0, 2), m = t.slice(3, 5); return (h < 12 ? '오전 ' : h < 18 ? '오후 ' : '저녁 ') + ((h % 12) || 12) + '시' + (m === '00' ? '' : ' ' + +m + '분'); }
 function noteHtml(){
   var note = (ST.note.items || []).filter(function(x){ return !x.ask && (ME() ? x.from === OTHER() : true); }).sort(function(a,b){ return b.at - a.at; })[0];
   return note ? '<button class="note" data-go="taste"><q>' + esc(note.text) + '</q><small>' + note.from + ' → ' + (note.from === '아내' ? '남편' : '아내') + '</small></button>' : '<button class="note" data-go="taste"><small>' + (ME() ? OTHER() + '에게 ' : '') + '한마디 남기기</small></button>';
@@ -441,18 +476,12 @@ function vHome(){
   var sg = stage(); if (sg === 'rest') return vRest();
   var O = our(), qt = O && ourStep().quiet, cy = sg === 'prep' && !O ? cycleInfo() : {}, g = growth(), birthday = sg === 'born' && ST.settings.birth === T0;
   var wk = sg === 'preg' || sg === 'born', left = todoNow(), todos = birthday || qt ? [] : left.slice(0, 3);
-  var evs = upcoming(14).slice(0, 4), evNow = evs.length && evs[0].date === T0, cups = todayCups(sg === 'preg' ? '아내' : ''), soon = soonDues();
-  var hv = evs.filter(function(e){ return e.type === '병원' && diff(pd(e.date), TODAY) <= 1; })[0], hq = hv ? askLines(hv.id) : 0;
-  var bl = birthday ? '어서 오십시오' + (ST.settings.nick ? ', ' + ST.settings.nick + '님' : '') + '. 오늘은 할 일을 내어 드리지 않겠습니다.'
-    : hq ? (hv.date === T0 ? '오늘' : '내일') + ' 「' + hv.title + '」에서 물어볼 것이 ' + hq + '가지 적혀 있습니다.'
-    : evNow ? '오늘 「' + evs[0].title + '」 일정이 있습니다.' + (evs[0].type === '병원' ? ' 천천히 다녀오십시오.' : '')
-    : qt ? '집안일은 제가 거들겠습니다. 두 분은 편히 쉬십시오.'
-    : cy.s && cy.s.fer ? '가임기입니다. 두 분 편한 대로 보내시면 됩니다.'
-    : todos.length ? (wk ? '이번 주에 챙길 일이 ' : '챙길 일이 ') + left.length + '가지 있습니다.' : '오늘은 챙길 일이 없습니다. 편히 쉬세요.';
-  return '<div class="home"><div class="colA">' +
+  var evs = upcoming(14).slice(0, 4), cups = todayCups(sg === 'preg' ? '아내' : ''), soon = soonDues();
+  var rp = report({evs:upcoming(14).filter(function(e, i, a){ return i < 4 || e.date <= ymd(add(TODAY, 1)); }), left:left, soon:soon, wk:wk, quiet:!!qt, birthday:birthday, fer:!!(cy.s && cy.s.fer)});
+  return '<div class="home"><div class="colA">' + rp[0] + (rp[0] ? rp[1] : '') +
     '<figure class="cover">' + (g.src ? '<img alt="' + esc(g.title) + ' 그림" src="' + g.src + '">' : '') +
       '<figcaption class="cap"><b>' + esc(g.title) + '</b><span>' + esc(g.sub) + '</span></figcaption></figure>' +
-    '<div class="credit">그림: Gemini 생성</div>' + newsHtml() + logNews() +
+    '<div class="credit">그림: Gemini 생성</div>' + (rp[0] ? '' : rp[1]) + newsHtml() + logNews() +
     (O ? ourHome() : card(sg === 'prep' ? '주기 상태' : '오늘', sg === 'prep' ? cycHtml(cy, 14) : pregHtml() + (sg === 'preg' ? medLine() : ''), md(TODAY) + ' ' + WD[TODAY.getDay()] + '요일')) +
     (wk ? '<button class="btn ghost wide callb" data-go="prep:call">병원에 전화할 때</button>' : '') +
   '</div><div class="colB">' +
@@ -460,7 +489,7 @@ function vHome(){
       (evs.length ? '<ul class="list">' + evs.map(shown).join('') + '</ul>' : empty('2주 안에 일정이 없습니다.')) +
       (soon.length ? '<ul class="list">' + soon.map(dueLi).join('') + '</ul>' : '') +
       (birthday || qt ? '' : '<h3>' + (wk ? '이번 주 할 일' : '오늘 할 일') + '</h3>' + (todos.length ? '<ul class="list">' + todos.map(todoLi).join('') + '</ul>' : empty(wk ? '이번 주에 할 일이 없습니다.' : '남은 할 일이 없습니다.'))), CALB1) +
-    butler(bl, birthday ? '기쁨' : evNow ? (evs[0].type === '병원' ? '기본' : '놀람') : cy.s && cy.s.fer ? '생각' : !todos.length ? '졸림' : '기본') + askHtml() + noteHtml() +
+    askHtml() + noteHtml() +
     '<div class="row2">' +
       '<button class="card mini" data-go="prep:life"><span>' + (sg === 'preg' ? '아내의 ' : '') + '오늘의 한 잔</span><b>' + cups.n + '잔</b><span>' + (cups.mg ? '카페인 약 ' + cups.mg + 'mg' : '디카페인 제외') + '</span></button>' +
       (qt ? '<button class="card mini" data-go="taste"><span>같이 하고 싶은 것</span><b>쉬는 날</b><span>목록 보기</span></button>' : '<button class="card mini" data-go="prep:todo"><span>' + (wk ? '이번 주 할 일' : '남은 할 일') + '</span><b>' + left.length + '개</b><span>전체 보기</span></button>') +
@@ -503,7 +532,7 @@ function upcoming(days){
 }
 function evLi(e, del){
   var d = pd(e.date), n = diff(d, TODAY);
-  return '<li class="ev"><div class="d">' + d.getDate() + '<small>' + (n === 0 ? '오늘' : n === 1 ? '내일' : WD[d.getDay()]) + '</small></div>' +
+  return '<li class="ev' + (e.type === '병원' ? ' hosp' : '') + '"><div class="d">' + d.getDate() + '<small>' + (n === 0 ? '오늘' : n === 1 ? '내일' : WD[d.getDay()]) + '</small></div>' +
     (e.g ? '<div class="t"><div>' + esc(e.title) + '</div><small>' + (e.time ? esc(e.time) : '종일') + (e.end > e.date ? ' · ' + md(pd(e.end)) + '까지' : '') + ' · 구글</small></div>' : ed('events', e.id, '<div>' + esc(e.title) + '</div><small>' + (e.time ? esc(e.time) + ' · ' : '종일 · ') + esc(e.who || '함께') + (e.type && e.type !== '기타' ? ' · ' + esc(e.type) : '') + (e.memo ? ' · ' + esc(e.memo) : '') + (e.type === '병원' ? visitNote(e.id) : '') + '</small>', e.type === '병원' ? 'visit' : '')) + (del && !e.g ? delBtn('evdel', e.id, e.title) : '') + '</li>';
 }
 /* 진료 하루 카드 */
@@ -682,14 +711,15 @@ function ideaOk(x){
 }
 /* 오늘 날씨: 공개 자료(open-meteo)에서 서울·화성·인천을 하루 몇 번만 받음. 못 받으면 날씨 없이 추천 */
 var WXB = 0;
-function wx(){
+function wx(k){
   var m = null; try { m = JSON.parse(localStorage.getItem('bb-wx')); } catch (e) {} var ok = m && m.d === T0;
   if (!DEMO && PRIV.wx && !FIXED && (!ok || Date.now() - m.at > 3 * 36e5) && Date.now() - WXB > 6e5){ WXB = Date.now();
-    fetch('https://api.open-meteo.com/v1/forecast?latitude=' + PRIV.wx.map(function(x){ return x[0]; }).join(',') + '&longitude=' + PRIV.wx.map(function(x){ return x[1]; }).join(',') + '&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,snowfall_sum&timezone=Asia%2FSeoul&forecast_days=1').then(function(r){ return r.json(); }).then(function(r){
+    fetch('https://api.open-meteo.com/v1/forecast?latitude=' + PRIV.wx.map(function(x){ return x[0]; }).join(',') + '&longitude=' + PRIV.wx.map(function(x){ return x[1]; }).join(',') + '&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,snowfall_sum&timezone=Asia%2FSeoul&forecast_days=2').then(function(r){ return r.json(); }).then(function(r){
       var a = [].concat(r).map(function(z){ return z.daily; }).filter(function(y){ return y && y.time[0] === T0; }); if (!a.length) return;
-      var mid = function(k){ var v = a.map(function(y){ return y[k][0] || 0; }).sort(function(p, q){ return p - q; }); return v[Math.floor(v.length / 2)]; };      // 세 곳의 가운데 값
-      localStorage.setItem('bb-wx', JSON.stringify({d:T0, at:Date.now(), hi:mid('temperature_2m_max'), mm:mid('precipitation_sum'), p:mid('precipitation_probability_max'), sn:mid('snowfall_sum')})); if (VIEW === 'taste') paint(); }).catch(function(){}); }
-  if (!ok) return ''; return m.sn >= .5 ? '눈 소식이 있습니다' : m.mm >= 1 && m.p >= 50 ? '비 소식이 있습니다' : m.hi <= 0 ? '많이 추운 날입니다' : m.hi >= 33 ? '많이 더운 날입니다' : '';
+      var mid = function(k, i){ var v = a.map(function(y){ return y[k][i] || 0; }).sort(function(p, q){ return p - q; }); return v[Math.floor(v.length / 2)]; };      // 세 곳의 가운데 값
+      var day = function(i){ return {hi:mid('temperature_2m_max', i), mm:mid('precipitation_sum', i), p:mid('precipitation_probability_max', i), sn:mid('snowfall_sum', i)}; }, o = day(0); o.d = T0; o.at = Date.now(); o.t = day(1);
+      localStorage.setItem('bb-wx', JSON.stringify(o)); if (VIEW === 'taste' || VIEW === 'home') paint(); }).catch(function(){}); }
+  if (!ok || k && !m.t) return ''; if (k) m = m.t; return m.sn >= .5 ? '눈 소식이 있습니다' : m.mm >= 1 && m.p >= 50 ? '비 소식이 있습니다' : m.hi <= 0 ? '많이 추운 날입니다' : m.hi >= 33 ? '많이 더운 날입니다' : '';
 }
 function suggest(){
   if (stage() === 'rest') return null;
@@ -880,7 +910,8 @@ function vMore(){
   if (t === 'aid'){ h += vAid();
   } else if (t === 'set'){
     h += card('이 휴대폰', '<form class="frm" data-form="local"><label>누구의 휴대폰' + (ME() ? whoSel('me', ME()) : whoSel('me', '고르기', ['고르기','아내','남편'])) + '</label>' +
-      '<label>화면 색<select name="theme"><option value="auto">휴대폰 설정 따름</option><option value="paper">종이</option><option value="night">밤</option></select></label><label>글자 크기<select name="fs"><option value="100">보통</option><option value="112">크게</option><option value="125">아주 크게</option></select></label><button class="btn">저장</button></form>', '이 휴대폰에만 저장');
+      '<label>밝기<select name="theme"><option value="auto">휴대폰 설정 따름</option><option value="paper">항상 낮</option><option value="night">항상 밤</option></select></label><label>글자 크기<select name="fs"><option value="100">보통</option><option value="112">크게</option><option value="125">아주 크게</option></select></label><button class="btn">저장</button></form>', '이 휴대폰에만 저장');
+    h += card('테마', [['day','낮'],['nite','밤']].map(function(x, i){ var cur = skinOf('bb-' + x[0]); return '<h3 id="sk-' + x[0] + '">' + x[1] + '에 쓸 테마</h3><div class="skins" role="group" aria-labelledby="sk-' + x[0] + '">' + Object.keys(SKINS).map(function(k){ var sc = scene(k, !!i); return '<button data-act="skin" data-n="' + x[0] + '" data-id="' + k + '" aria-pressed="' + (cur === k) + '"><i style="background-color:' + SKINS[k].bg[i] + (sc ? ';background-image:url(' + sc + ')' : '') + '"></i>' + SKINS[k].n + '</button>'; }).join('') + '</div>'; }).join('') + '<p class="fine">지금은 ' + (isNight() ? '밤' : '낮') + ' 화면입니다. 낮과 밤은 위의 「밝기」를 따릅니다.' + (sg0 === 'rest' ? ' 쉬어 가기에서는 종이로 보입니다.' : '') + '</p>', '이 휴대폰에만 저장');
     var sg = stage(), preg = s.stage === 'preg';
     h += card('지금 화면', '<p class="now">' + STAGES[sg] + '</p>' +
       (sg === 'prep' || sg === 'rest' ? '<button class="btn ghost wide" data-act="stage" data-id="preg">임신을 확인했어요</button>' : '') + (sg === 'preg' ? '<button class="btn ghost wide" data-act="stage" data-id="born">만났어요</button>' : '') +
@@ -902,7 +933,7 @@ function vMore(){
       .map(function(x){ return '<li><div class="t"><div>' + x[0] + '</div><small>' + x[1] + '</small></div></li>'; }).join('') + '</ul>');
   } else {
     h += logHtml(); if (logKey() && PRIV.log[0][0] === CFG.ver) localStorage.setItem('bb-log', logKey());
-    h += card('앱 정보', '<p class="fine">쀼베이비 새 원본 ' + esc(CFG.ver || '12.3') + '판(' + esc(CFG.build || '') + ') · 그림: Gemini 생성(두리) · 덕봇 그림: 직접 제작<br>저장: 가족 구글 시트 · 사진: 가족 드라이브 · 건강 기록은 가족 시트에만 저장<br>글꼴: 고운돋움·주아·나눔손글씨 펜 (SIL 오픈 폰트 라이선스)</p>');
+    h += card('앱 정보', '<p class="fine">쀼베이비 새 원본 ' + esc(CFG.ver || '13') + '판(' + esc(CFG.build || '') + ') · 그림: Gemini 생성(두리) · 덕봇 그림: 직접 제작<br>저장: 가족 구글 시트 · 사진: 가족 드라이브 · 건강 기록은 가족 시트에만 저장<br>글꼴: 고운돋움·주아·나눔손글씨 펜 (SIL 오픈 폰트 라이선스)</p>');
     var bk = ST.backup;
     h += card('백업과 되살리기', '<p class="fine">' + (bk && bk.at ? '마지막 백업 ' + mdw(ymd(new Date(bk.at))) + ' · 사진 ' + bk.photos + '장 확인' + (bk.miss ? ' · <b>드라이브에서 찾지 못한 사진 ' + bk.miss + '장</b>' : '') : '가족 시트를 매주 한 번 자동으로 복사합니다. 사진 점검 결과는 다음 백업 뒤에 보입니다.') + '</p>' +
       '<details><summary>자료가 사라졌을 때</summary><ul class="list"><li><div class="t"><div>글·일정·기록</div><small>가족 드라이브 「쀼베이비 → 백업」에서 날짜가 붙은 시트를 열어 필요한 줄을 지금 시트에 복사</small></div></li><li><div class="t"><div>사진</div><small>가족 드라이브 휴지통에서 30일 안에 복원. 휴지통까지 비운 사진은 되살릴 수 없음</small></div></li></ul></details>');
@@ -953,7 +984,7 @@ function render(){
   if (!ST || LOGIN) return;
   if (QUICK){ QUICK = false; var qs = stage(); VIEW = qs === 'born' ? 'rec' : 'prep'; if (qs !== 'born') SUB.prep = qs === 'prep' ? 'cycle' : 'health'; }      // 아이콘 바로 가기 「빠른 기록」
   if (SUB.more === 'note'){ if (VIEW === 'more') VIEW = 'taste'; SUB.more = 'aid'; }
-  keep();
+  keep(); theme(); document.body.dataset.v = VIEW; document.body.classList.toggle('sc', !!scene()); document.body.style.setProperty('--sc', scene() ? 'url(' + scene() + ')' : 'none');
   var y = scrollY, act = document.activeElement, at = act && act.closest('#view') && !act.form ? ['act','id','go','tab','n','k'].map(function(k){ return act.dataset[k] === undefined ? '' : '[data-' + k + '=' + JSON.stringify(act.dataset[k]) + ']'; }).join('') : '', tb = $('#view .tabs'), tx = tb ? tb.scrollLeft : 0;
   $('#view').innerHTML = VIEW === 'home' ? VIEWS[VIEW]() : cols(VIEWS[VIEW]());
   $$('.nav button').forEach(function(b){ b.setAttribute('aria-current', b.dataset.view === VIEW ? 'page' : 'false'); if (b.dataset.view === 'prep') b.lastChild.textContent = stage() === 'prep' ? '준비' : '건강'; });
@@ -1135,6 +1166,8 @@ document.addEventListener('click', function(e){
   if (a === 'reload'){ location.reload(); return; }
   if (a === 'edit'){ openEdit(b.dataset.k, id); return; }
   if (a === 'visit'){ openVisit(id); return; }
+  if (a === 'hush'){ duckHush(id); render(); duckToast(id === 'one' ? '기본' : '기쁨', id === 'one' ? '내일 다시 말씀드리겠습니다.' : '잘 챙기셨습니다.'); return; }
+  if (a === 'skin'){ localStorage.setItem('bb-' + b.dataset.n, id); theme(); render(); toast(SKINS[id].n + ' 테마로 바꿨습니다'); return; }
   if (a === 'day'){ calAt(id); render(); return; }
   if (a === 'mon'){ monStep(+b.dataset.n); return; }
   if (a === 'evnew'){ openNew(id); return; }
@@ -1157,7 +1190,7 @@ document.addEventListener('click', function(e){
   if (a === 'startnow'){ addStart(T0); return; }
   var untodo = function(){ delete ST.prep.todo[id]; save('prep'); render(); };
   if (a === 'todo'){ ST.prep.todo = ST.prep.todo || {}; if (ST.prep.todo[id]) delete ST.prep.todo[id]; else { ST.prep.todo[id] = true; if (todoSet().length && todoSet()[0][1].some(function(t){ return t[0] === id; })) duckToast('기쁨', '하나 마쳤습니다.', untodo); else toast('확인했습니다', untodo); } save('prep'); render(); return; }
-  if (a === 'logout'){ if ((Object.keys(DIRTY).length || Object.keys(BUSY).length) && !window.confirm('아직 저장하지 못한 내용이 있습니다. 그래도 로그아웃할까요?')) return; var out = function(){ NOKEEP = true; wipe(); localStorage.removeItem('bb-seen'); localStorage.removeItem('bb-sug'); localStorage.removeItem('bb-wx'); localStorage.removeItem('bb-log'); localStorage.removeItem('bb-calclean'); localStorage.removeItem('bb-token'); location.reload(); }; api('logout').then(out, out); return; }
+  if (a === 'logout'){ if ((Object.keys(DIRTY).length || Object.keys(BUSY).length) && !window.confirm('아직 저장하지 못한 내용이 있습니다. 그래도 로그아웃할까요?')) return; var out = function(){ NOKEEP = true; wipe(); localStorage.removeItem('bb-seen'); localStorage.removeItem('bb-sug'); localStorage.removeItem('bb-wx'); localStorage.removeItem('bb-log'); localStorage.removeItem('bb-duck'); localStorage.removeItem('bb-calclean'); localStorage.removeItem('bb-token'); location.reload(); }; api('logout').then(out, out); return; }
   if (a === 'startdel'){ ST.prep.starts = (ST.prep.starts || []).filter(function(d){ return d !== id; }); save('prep'); render(); toast(mdw(id) + ' 기록을 지웠습니다', function(){ if (ST.prep.starts.indexOf(id) < 0) ST.prep.starts = ST.prep.starts.concat([id]).sort(); save('prep'); render(); }); return; }
   render();
 });
@@ -1366,16 +1399,18 @@ function demoApi(fn, a){
 }
 
 /* ---------- 시작 ---------- */
+/* 테마: 밝기(bb-theme 자동·낮·밤)와 별개로 낮(bb-day)·밤(bb-nite) 테마를 휴대폰마다 고름. 색·모양은 app.css 의 data-skin, 장면 그림은 CFG.art.scene */
+function isNight(){ var p = localStorage.getItem('bb-theme') || 'auto'; return /[?&]night=1/.test(location.search) || p === 'night' || p === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches; }
+function skinOf(k){ var x = localStorage.getItem(k); return SKINS[x] ? x : 'paper'; }
 function theme(){
-  var pref = localStorage.getItem('bb-theme') || 'auto';
-  var night = pref === 'night' || pref === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches;
-  if (/[?&]night=1/.test(location.search)) night = true;
-  document.documentElement.dataset.theme = night ? 'night' : 'paper';
-  document.documentElement.style.fontSize = (+localStorage.getItem('bb-fs') || 100) + '%';
-  var m = $('meta[name="theme-color"]'); if (m) m.content = night ? '#1D1A17' : '#F5EFE4';
+  var night = isNight(), sk = ST && stage() === 'rest' ? 'paper' : skinOf(night ? 'bb-nite' : 'bb-day'), d = document.documentElement;
+  d.dataset.theme = night ? 'night' : 'paper'; d.dataset.skin = SKIN = sk; d.style.background = ''; localStorage.setItem('bb-bg', JSON.stringify([SKINS[skinOf('bb-day')].bg[0], SKINS[skinOf('bb-nite')].bg[1]]));
+  d.style.fontSize = (+localStorage.getItem('bb-fs') || 100) + '%';
+  var m = $('meta[name="theme-color"]'); if (m) m.content = SKINS[sk].bg[night ? 1 : 0];
 }
+function scene(k, night){ var a = CFG.art && CFG.art.scene && CFG.art.scene[k || SKIN]; return a ? a[(night === undefined ? isNight() : night) ? 1 : 0] : ''; }
 theme();
-matchMedia('(prefers-color-scheme: dark)').addEventListener('change', theme);
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function(){ theme(); if (ST && !LOGIN) paint(); });
 var q = location.search.match(/[?&]view=(\w+)(?::(\w+))?/), QUICK = q && q[1] === 'quick'; if (q && VIEWS[q[1]]){ VIEW = q[1]; if (q[2]) SUB[q[1]] = q[2]; }
 if (!q && history.state && VIEWS[history.state.v]){ VIEW = history.state.v; if (history.state.s) SUB[VIEW] = history.state.s; }
 history.replaceState({v:VIEW, s:SUB[VIEW] || '', h:(history.state || {}).h}, '', !DEMO && /[?&](view|share)=/.test(location.search) ? location.pathname : undefined);

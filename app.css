@@ -210,3 +210,10 @@ summary{list-style:none}summary::after{content:'';margin-left:auto;width:9px;hei
 :root[data-theme="night"] .dots .g,:root[data-theme="night"] .legend b.g{background:#8FB6E3}#mcal .legend{padding-left:6px}#mcal .legend b:not(.lg-per):not(.u){border-radius:50%}
 .tolink{min-height:44px;margin:-10px -8px -10px 0;padding:0 8px;border:0;background:none;color:var(--sub);text-decoration:underline;text-underline-offset:3px;font-size:var(--s14);cursor:pointer}
 .page>.btn.wide,.page.one>.btn.wide{margin-top:8px}
+
+/* 8판: 우리 준비 */
+.med{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin:10px 0 0;padding-top:10px;border-top:1px solid var(--line)}.med span{color:var(--sub);font-size:var(--s14)}.med b,.tm{font-family:var(--f-title);font-weight:400;color:var(--terra)}.med b{text-align:right}.tm{font-size:var(--s20)}
+.him{display:flex;gap:8px;align-items:baseline;margin:10px 0 0}.him .who{flex:none}
+.memo{white-space:pre-wrap;margin:0;overflow-wrap:anywhere}.nm summary{font-size:var(--s14);color:var(--sub);justify-content:flex-start;gap:8px}.nm summary::after{margin-left:4px}
+.two>div>.btn.wide{margin-top:8px}
+.past .card{border:0;box-shadow:none;padding:0;margin:12px 0;background:none}

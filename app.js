@@ -1,4 +1,4 @@
-/* 쀼베이비 새 원본 9판 — 화면 코드 (깃허브 주소 · 저장 = 가족 Apps Script 창구 doPost) */
+/* 쀼베이비 새 원본 10판 — 화면 코드 (깃허브 주소 · 저장 = 가족 Apps Script 창구 doPost) */
 (function(){
 'use strict';
 var CFG = window.BB_CFG || {};
@@ -116,7 +116,7 @@ function retryAll(){ FAIL = {}; bar(); Object.keys(DIRTY).forEach(function(k){ T
 
 function norm(){
   ST.settings = ST.settings || {};
-  ST.taste = ST.taste || {}; ['coffee','foods','weekend','videos','dreams','wish'].forEach(function(k){ ST.taste[k] = ST.taste[k] || []; });
+  ST.taste = ST.taste || {}; ['coffee','foods','weekend','videos','dreams','wish','skip'].forEach(function(k){ ST.taste[k] = ST.taste[k] || []; });
   ST.taste.rest = ST.taste.rest || {}; ST.taste.car = ST.taste.car || {};
   ST.note = ST.note || {items:[]}; ST.health = ST.health || {items:[]}; ST.story = ST.story || {chapters:[]};
   ST.plan = ST.plan || {}; ST.plan.tel = ST.plan.tel || {}; ST.plan.lv = ST.plan.lv || {}; ST.plan.visits = ST.plan.visits || [];
@@ -651,28 +651,61 @@ function likes(){
   T.videos.forEach(function(x){ if (!x.done) o.push({k:'videos', id:x.id, w:'보기', t:x.title, s:[], url:x.url, last:''}); });
   return o;
 }
-function like(k, id){ var x = pick(k, id); return x ? {k:k, id:id, t:x.name || x.title, x:x} : null; }
+function like(k, id){ if (k === 'idea'){ var i0 = (PRIV.ideas || []).filter(function(z){ return z[0] === id; })[0]; return i0 ? {k:k, id:id, t:i0[2], x:i0} : null; } var x = pick(k, id); return x ? {k:k, id:id, t:x.name || x.title, x:x} : null; }
 /* 이 항목으로 넣은 일정: 앞으로의 것 먼저, 없으면 2주 안에 지난 것 */
 function planOf(y){
   var l = ST.events.filter(function(e){ return e.id.indexOf('us-' + y.id + '-') === 0; }).sort(byTime), f = l.filter(function(e){ return e.date >= T0; })[0];
   return f || l.filter(function(e){ return diff(TODAY, pd(e.date)) <= 14 && !(y.last && y.last >= e.date); }).pop() || null;
 }
-var SUGN = 0;
+/* 덕봇의 추천: 두 분 목록 + 덕봇의 생각(PRIV.ideas). 그날 첫 추천은 두 휴대폰이 같고, 「다른 것」은 모두 볼 때까지 겹치지 않음 */
+function hs(t){ var h = 7; for (var i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) >>> 0; h ^= h >>> 15; h = Math.imul(h, 2246822519) >>> 0; h ^= h >>> 13; return Math.imul(h, 3266489917) >>> 0; }
+function sugst(){ var m = {}; try { m = JSON.parse(localStorage.getItem('bb-sug')) || {}; } catch (e) {} if (m.d !== T0) m = {d:T0, n:0, f:''}; return m; }
+function sugset(n, f){ localStorage.setItem('bb-sug', JSON.stringify({d:T0, n:n, f:f})); }
+function taken(id){ return ST.taste.foods.concat(ST.taste.wish, ST.taste.videos).some(function(x){ return x.id.indexOf('i-' + id + '-') === 0 && !(x.done && x.on && diff(TODAY, pd(x.on)) > 90); }); }
+function ideaOk(x){
+  var f = x[4], sg = stage(), o = our(), st = o ? ourStep() : null, m = TODAY.getMonth() + 1, r = x[5] ? x[5].split('-').map(Number) : null, w = TODAY.getDay();
+  if (r && !(r[0] <= r[1] ? m >= r[0] && m <= r[1] : m >= r[0] || m <= r[1])) return false;
+  if (f.indexOf('w') >= 0 && w > 0 && w < 5) return false;
+  if (ST.taste.skip.some(function(z){ return z.id === x[0]; }) || taken(x[0])) return false;
+  if (st && st.quiet) return f.indexOf('q') >= 0; if (sg === 'born') return f.indexOf('b') >= 0;
+  if (f.indexOf('x') >= 0 && (sg === 'preg' || st && st.k !== 'a')) return false; if (f.indexOf('p') >= 0 && sg === 'preg') return false;
+  return true;
+}
 function suggest(){
-  var sg = stage(), q = our() && ourStep().quiet, l = likes().filter(function(y){ var p = planOf(y); return !(p && p.date >= T0) && !(y.last && diff(TODAY, pd(y.last)) < 7); }), only = function(a){ var f = l.filter(function(y){ return a.indexOf(y.w) >= 0; }); if (f.length) l = f; };
-  if (q || sg === 'born') only(['보기','먹기']); else if (sg === 'preg') only(['먹기']);
-  if (!l.length || sg === 'rest') return null; var n = Math.floor(pd(T0) / 864e5) + SUGN; return {y:l[n % l.length], many:l.length > 1, h:q ? '쉬면서, 이건 어떠십니까' : sg !== 'born' && TODAY.getDay() % 6 && TODAY.getDay() < 5 ? '이번 주말, 이건 어떠십니까' : '오늘은 이건 어떠십니까'};
+  if (stage() === 'rest') return null;
+  var s = sugst(), D = Math.floor((pd(T0) - pd('2026-01-01')) / 864e5 + .5), q = our() && ourStep().quiet, b = stage() === 'born', by = function(k){ return function(x, y){ return hs(k + (x.id || x[0])) - hs(k + (y.id || y[0])); }; };
+  var hit = function(kind, out){ return !s.f || (s.f === 'eat' ? kind === '먹기' : s.f === 'out' ? out : !out); };
+  var own = likes().filter(function(y){ var p = planOf(y); return !(p && p.date >= T0) && !(y.last && diff(TODAY, pd(y.last)) < 7) && !((q || b) && y.w !== '보기' && y.w !== '먹기') && Date.now() - (parseInt(y.id.slice(-12, -4), 36) || 0) > 2 * 864e5 && hit(y.w, y.w === '가기'); }).sort(by(T0));   // 방금 넣은 것은 이틀 뒤부터
+  var id = (PRIV.ideas || []).filter(function(x){ return ideaOk(x) && hit(x[1], x[4].indexOf('o') >= 0); }).sort(by('k')), l = [];
+  if (id.length){ var a = id.splice(D % id.length, 1)[0]; id.sort(by(T0)); id.unshift(a); }
+  if (D % 3 === 1 && own.length) l.push(own.shift());
+  while (id.length || own.length){ l = l.concat(id.splice(0, 3)); if (own.length) l.push(own.shift()); }
+  var y = l.length ? l[s.n % l.length] : null; if (y && !y.k) y = {k:'idea', id:y[0], w:y[1], t:y[2], n:y[3], wk:y[4].indexOf('w') >= 0};
+  return {y:y, n:l.length, f:s.f, h:q ? '쉬면서, 이건 어떠십니까' : y && y.wk ? '이번 주말, 이건 어떠십니까' : '오늘은 이건 어떠십니까'};
+}
+function sugHtml(){
+  var s = suggest(); if (!s || !s.n && !s.f) return ''; var y = s.y, k = y ? ' data-k="' + y.k + '" data-id="' + esc(y.id) + '"' : '', sk = ST.taste.skip.length;
+  return '<section class="card sug"><div class="face"><img alt="덕봇" src="' + duckImg('생각').replace('.webp', '-face.webp') + '"></div><div class="t">' + (y ? '<p>' + s.h + '</p><h2>' + esc(y.t) + '</h2><p>' + (y.k === 'idea' ? esc(y.w + ' · ' + y.n) : '두 분 목록에서 · ' + esc(y.w)) + '</p>' : '<p>여기에 맞는 것이 지금은 없습니다. 다른 쪽을 골라 주십시오.</p>') + '</div>' +
+    (y ? '<div class="acts"><button class="btn sm" data-act="like"' + k + '>날짜 정하기</button>' + (y.k === 'idea' ? '<button class="btn sm" data-act="sugadd"' + k + '>목록에 담기</button>' : '') + (s.n > 1 ? '<button class="btn sm" data-act="sugnext">다른 것</button>' : '') + '</div>' : '') +
+    '<div class="chips2" role="group" aria-label="추천 고르기">' + [['','모두'],['in','집에서'],['out','밖으로'],['eat','먹기']].map(function(c){ return '<button data-act="sugf" data-id="' + c[0] + '" aria-pressed="' + (s.f === c[0]) + '">' + c[1] + '</button>'; }).join('') + '</div>' +
+    (y && y.k === 'idea' || sk ? '<div class="subl">' + (y && y.k === 'idea' ? '<button class="tolink" data-act="sugskip"' + k + '>이건 추천에서 빼기</button>' : '') + (sk ? '<button class="tolink" data-act="sugback">뺀 추천 ' + sk + '개 되돌리기</button>' : '') + '</div>' : '') + '</section>';
+}
+/* 덕봇의 생각을 두 분 목록으로. 번호 앞에 i-추천번호- 를 붙여 다시 권하지 않게 함 */
+function addIdea(id){
+  var y = like('idea', id), T = ST.taste, n = uid('i-' + id + '-'), w = y.x[1], k = w === '먹기' ? 'foods' : w === '보기' ? 'videos' : 'wish';
+  T[k] = T[k].concat([k === 'foods' ? {id:n, name:y.t.slice(0, 30), who:'둘 다', note:y.t.slice(30, 110), eats:[]} : k === 'videos' ? {id:n, title:y.t, url:'', done:false} : {id:n, title:y.t.slice(0, 60), kind:w, done:false, on:''}]);
+  save('taste'); return {k:k, id:n};
 }
 function likeRow(y){
   var p = planOf(y), s = [y.w].concat(y.s).filter(Boolean).map(esc); if (p) s.push('<b class="when">' + (p.date >= T0 ? mdw(p.date) + (p.time ? ' ' + esc(p.time) : '') : md(pd(p.date)) + ', 어떠셨어요?') + '</b>');
   return ed(y.k, y.id, '<div>' + (y.url ? '<a href="' + esc(y.url) + '" target="_blank" rel="noopener">' + esc(y.t) + '</a>' : esc(y.t)) + '</div><small>' + s.join(' · ') + '</small>', 'like') + '<button class="btn sm" data-act="did" data-k="' + y.k + '" data-id="' + esc(y.id) + '" aria-label="' + esc(y.t) + ' 했어요">했어요</button>';
 }
 function vTaste(){
-  var sg = stage(), T = ST.taste, notes = (ST.note.items || []).slice().sort(function(a,b){ return b.at - a.at; }), l = likes(), sug = suggest(), h;
+  var sg = stage(), T = ST.taste, notes = (ST.note.items || []).slice().sort(function(a,b){ return b.at - a.at; }), l = likes(), h;
   l.sort(function(a, b){ var p = planOf(a), q = planOf(b); return (p ? p.date : '9') < (q ? q.date : '9') ? -1 : (p ? p.date : '9') > (q ? q.date : '9') ? 1 : 0; });
   h = card('한마디', (ME() ? '<form class="frm" data-form="note"><label class="w2">' + ME() + ' → ' + OTHER() + '<input name="text" maxlength="200" placeholder="한 줄로" required></label><div class="acts w2"><button class="btn">보내기</button><button class="btn ghost" value="ask">부탁하기</button></div></form>' : empty('「더보기 → 설정 → 이 휴대폰 사용자」를 먼저 고르세요.')) +
     (notes.length ? '<ul class="list">' + notes.slice(0, LIM.note || 3).map(function(x){ var tx = '<div class="pen">' + esc(x.text) + '</div><small>' + x.from + ' → ' + (x.from === '아내' ? '남편' : '아내') + (x.at ? ' · ' + md(new Date(x.at)) : '') + (x.ask ? ' · 부탁' + (x.ans === 'yes' ? ' · 할게요' : x.ans === 'no' ? ' · 오늘은 어려워요' : '') : '') + '</small>'; return '<li>' + (x.from === ME() ? ed('note', x.id, tx) : '<div class="t">' + tx + '</div>') + (x.from === ME() ? delBtn('ndel', x.id, x.text) : '') + '</li>'; }).join('') + '</ul>' + (notes.length > (LIM.note || 3) ? '<button class="btn ghost wide" data-act="morelist" data-id="note" data-n="' + ((LIM.note || 3) + 20) + '">지난 한마디 더 보기 (' + (notes.length - (LIM.note || 3)) + '건)</button>' : '') : ''));
-  if (sug) h += '<section class="card sug"><div class="face"><img alt="덕봇" src="' + duckImg('생각').replace('.webp', '-face.webp') + '"></div><div class="t"><p>' + sug.h + '</p><h2>' + esc(sug.y.t) + '</h2><div class="acts"><button class="btn sm" data-act="like" data-k="' + sug.y.k + '" data-id="' + esc(sug.y.id) + '">날짜 정하기</button>' + (sug.many ? '<button class="btn sm" data-act="sugnext">다른 것</button>' : '') + '</div></div></section>';
+  h += sugHtml();
   h += card('같이 하고 싶은 것', '<form class="frm one" data-form="want"><label class="w2">한 줄로 넣기<input name="title" maxlength="300" placeholder="예: 탕수육 · 호수정감 카페" required></label><label>무엇<select name="kind">' + ['먹기','가기','보기','하기'].concat(sg === 'rest' ? [] : ['언젠가 셋이서']).map(function(k){ return '<option>' + k + '</option>'; }).join('') + '</select></label><button class="btn">넣기</button></form>' +
     (l.length ? listOf(l.slice(0, LIM.like || 10), likeRow) + (l.length > (LIM.like || 10) ? '<button class="btn ghost wide" data-act="morelist" data-id="like" data-n="' + ((LIM.like || 10) + 20) + '">더 보기 (' + (l.length - (LIM.like || 10)) + '개)</button>' : '') + '<p class="fine">누르면 날짜를 정하거나 고칠 수 있습니다.</p>' : empty('하나 넣어 두면 덕봇이 골라 권해 드립니다.')), l.length ? l.length + '개' : '');
   var dr = T.dreams.filter(function(x){ return !x.done; });
@@ -687,7 +720,7 @@ function openLike(k, id){
   var y = like(k, id), d = $('#sheet'); if (!y) return; var p = planOf({id:id}), n = p && p.date >= T0 ? p : null, sat = ymd(add(TODAY, (6 - TODAY.getDay()) % 7));
   d.innerHTML = '<form class="frm" data-like="' + k + '" data-id="' + esc(id) + '"><h2 class="u">' + esc(y.t) + '</h2>' + (n ? '<p class="w2">' + mdw(n.date) + '에 하기로 했습니다. 날짜를 바꾸면 일정도 바뀝니다.</p>' : '') +
     '<label>날짜<input type="date" name="date" value="' + (n ? n.date : sat) + '" min="' + T0 + '" required></label><label>시간(선택)<input type="time" name="time" value="' + esc(n ? n.time : '') + '"></label>' +
-    '<button class="btn wide w2">' + (n ? '날짜 바꾸기' : '일정에 넣기') + '</button><div class="acts w2"><button type="button" class="btn ghost" data-act="edit" data-k="' + k + '" data-id="' + esc(id) + '">이름 고치기</button><button type="button" class="btn ghost" data-act="' + {foods:'fdel', wish:'wsdel', videos:'vdel'}[k] + '" data-id="' + esc(id) + '">지우기</button><button type="button" class="btn ghost" data-act="dlgclose">닫기</button></div></form>';
+    '<button class="btn wide w2">' + (n ? '날짜 바꾸기' : '일정에 넣기') + '</button><div class="acts w2">' + (k === 'idea' ? '' : '<button type="button" class="btn ghost" data-act="edit" data-k="' + k + '" data-id="' + esc(id) + '">이름 고치기</button><button type="button" class="btn ghost" data-act="' + {foods:'fdel', wish:'wsdel', videos:'vdel'}[k] + '" data-id="' + esc(id) + '">지우기</button>') + '<button type="button" class="btn ghost" data-act="dlgclose">닫기</button></div></form>';
   openDlg(d);
 }
 function openDid(k, id){
@@ -701,7 +734,7 @@ document.addEventListener('submit', function(e){
   var f = e.target.closest('form[data-like],form[data-did]'); if (!f) return; e.preventDefault(); if (!ST || LOGIN || RECBUSY) return;
   var k = f.dataset.like || f.dataset.did, id = f.dataset.id, y = like(k, id), d = $('#sheet'), day = f.elements.date.value; if (!y){ toast('이미 지워진 내용입니다'); d.close(); return; } if (!isD(day)){ toast('날짜를 넣어 주세요'); return; }
   if (f.dataset.like){
-    var p = planOf({id:id}), tm = f.elements.time.value, old = clone(ST.events), back = function(){ ST.events = old; save('events'); render(); };
+    var p = planOf({id:id}), tm = f.elements.time.value, old = clone(ST.events), nw = k === 'idea' ? addIdea(id) : null, back = function(){ ST.events = old; save('events'); if (nw){ ST.taste[nw.k] = ST.taste[nw.k].filter(function(z){ return z.id !== nw.id; }); save('taste'); } render(); }; if (nw) id = nw.id;
     if (p && p.date >= T0){ p.date = day; p.time = tm; } else ST.events = ST.events.concat([{id:uid('us-' + id + '-'), title:y.t, date:day, time:tm, type:'우리', who:'함께', memo:'', by:ME(), at:Date.now()}]);
     save('events'); d.close(); render(); toast(mdw(day) + ' 일정에 넣었습니다', back); return;
   }
@@ -824,7 +857,7 @@ function vMore(){
     h += card('시트에 보관만 하는 것', '<ul class="list">' + [['조리원 후보 점수·후기','가족 시트의 「조리원」 「조리원점수」 「우리후기」'],['옛 체크리스트·휴직 계산값','새 화면은 이번 주 할 일과 날짜 3개로 대신함']]
       .map(function(x){ return '<li><div class="t"><div>' + x[0] + '</div><small>' + x[1] + '</small></div></li>'; }).join('') + '</ul>');
   } else {
-    h += card('앱 정보', '<p class="fine">쀼베이비 새 원본 ' + esc(CFG.ver || '9') + '판(' + esc(CFG.build || '') + ') · 그림: Gemini 생성(두리) · 덕봇 그림: 직접 제작<br>저장: 가족 구글 시트 · 사진: 가족 드라이브 · 건강 기록은 가족 시트에만 저장<br>글꼴: 고운돋움·주아·나눔손글씨 펜 (SIL 오픈 폰트 라이선스)</p>');
+    h += card('앱 정보', '<p class="fine">쀼베이비 새 원본 ' + esc(CFG.ver || '10') + '판(' + esc(CFG.build || '') + ') · 그림: Gemini 생성(두리) · 덕봇 그림: 직접 제작<br>저장: 가족 구글 시트 · 사진: 가족 드라이브 · 건강 기록은 가족 시트에만 저장<br>글꼴: 고운돋움·주아·나눔손글씨 펜 (SIL 오픈 폰트 라이선스)</p>');
     var bk = ST.backup;
     h += card('백업과 되살리기', '<p class="fine">' + (bk && bk.at ? '마지막 백업 ' + mdw(ymd(new Date(bk.at))) + ' · 사진 ' + bk.photos + '장 확인' + (bk.miss ? ' · <b>드라이브에서 찾지 못한 사진 ' + bk.miss + '장</b>' : '') : '가족 시트를 매주 한 번 자동으로 복사합니다. 사진 점검 결과는 다음 백업 뒤에 보입니다.') + '</p>' +
       '<details><summary>자료가 사라졌을 때</summary><ul class="list"><li><div class="t"><div>글·일정·기록</div><small>가족 드라이브 「쀼베이비 → 백업」에서 날짜가 붙은 시트를 열어 필요한 줄을 지금 시트에 복사</small></div></li><li><div class="t"><div>사진</div><small>가족 드라이브 휴지통에서 30일 안에 복원. 휴지통까지 비운 사진은 되살릴 수 없음</small></div></li></ul></details>');
@@ -1067,7 +1100,10 @@ document.addEventListener('click', function(e){
   if (DELS[a]){ var dg = b.closest('dialog'); if (dg) dg.close(); dropItem(a, id); return; }
   if (a === 'like'){ openLike(b.dataset.k, id); return; }
   if (a === 'did'){ openDid(b.dataset.k, id); return; }
-  if (a === 'sugnext'){ SUGN++; render(); return; }
+  if (a === 'sugnext'){ var sn = sugst(); sugset(sn.n + 1, sn.f); render(); return; }
+  if (a === 'sugf'){ sugset(0, id); render(); return; }
+  if (a === 'sugadd'){ var ni = addIdea(id); render(); toast('목록에 담았습니다', function(){ ST.taste[ni.k] = ST.taste[ni.k].filter(function(z){ return z.id !== ni.id; }); save('taste'); render(); }); return; }
+  if (a === 'sugskip' || a === 'sugback'){ var s0 = clone(ST.taste.skip); ST.taste.skip = a === 'sugback' ? [] : s0.concat([{id:id}]); save('taste'); render(); toast(a === 'sugback' ? '뺀 추천을 되돌렸습니다' : '앞으로 권하지 않겠습니다', function(){ ST.taste.skip = s0; save('taste'); render(); }); return; }
   if (a === 'again'){ var ag = pick(b.dataset.k, id); if (ag){ ag.done = false; if (b.dataset.k === 'wish') ag.on = ''; save('taste'); render(); toast('목록으로 되돌렸습니다'); } return; }
   if (a === 'rdel'){ dropRec(id); return; }
   if (a === 'retry'){ retryAll(); return; }
@@ -1075,7 +1111,7 @@ document.addEventListener('click', function(e){
   if (a === 'startnow'){ addStart(T0); return; }
   var untodo = function(){ delete ST.prep.todo[id]; save('prep'); render(); };
   if (a === 'todo'){ ST.prep.todo = ST.prep.todo || {}; if (ST.prep.todo[id]) delete ST.prep.todo[id]; else { ST.prep.todo[id] = true; if (todoSet().length && todoSet()[0][1].some(function(t){ return t[0] === id; })) duckToast('기쁨', '하나 마쳤습니다.', untodo); else toast('확인했습니다', untodo); } save('prep'); render(); return; }
-  if (a === 'logout'){ if ((Object.keys(DIRTY).length || Object.keys(BUSY).length) && !window.confirm('아직 저장하지 못한 내용이 있습니다. 그래도 로그아웃할까요?')) return; var out = function(){ NOKEEP = true; wipe(); localStorage.removeItem('bb-seen'); localStorage.removeItem('bb-calclean'); localStorage.removeItem('bb-token'); location.reload(); }; api('logout').then(out, out); return; }
+  if (a === 'logout'){ if ((Object.keys(DIRTY).length || Object.keys(BUSY).length) && !window.confirm('아직 저장하지 못한 내용이 있습니다. 그래도 로그아웃할까요?')) return; var out = function(){ NOKEEP = true; wipe(); localStorage.removeItem('bb-seen'); localStorage.removeItem('bb-sug'); localStorage.removeItem('bb-calclean'); localStorage.removeItem('bb-token'); location.reload(); }; api('logout').then(out, out); return; }
   if (a === 'startdel'){ ST.prep.starts = (ST.prep.starts || []).filter(function(d){ return d !== id; }); save('prep'); render(); toast(mdw(id) + ' 기록을 지웠습니다', function(){ if (ST.prep.starts.indexOf(id) < 0) ST.prep.starts = ST.prep.starts.concat([id]).sort(); save('prep'); render(); }); return; }
   render();
 });

@@ -223,3 +223,8 @@ summary{list-style:none}summary::after{content:'';margin-left:auto;width:9px;hei
 .sug h2,#sheet h2.u{font-family:var(--f-body);font-weight:700}
 .frm.one .btn{grid-column:auto;align-self:end;margin:0}
 .when{color:var(--terra);font-weight:400}.list .btn.sm{flex:none}
+
+/* 10판: 덕봇의 추천 */
+.sug{flex-wrap:wrap}.sug h2{margin:2px 0}.sug .t{min-height:88px}.sug .acts{flex:1 1 100%}.sug .acts .btn{flex:1 1 auto}
+.chips2{flex:1 1 100%;display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--line);border-radius:var(--r1);overflow:hidden}.chips2 button{min-height:44px;padding:0 4px;border:0;background:none;color:var(--sub);font-size:var(--s14);cursor:pointer}.chips2 button+button{border-left:1px solid var(--line)}.chips2 button[aria-pressed="true"]{color:var(--ink);font-weight:700;background:var(--bg)}
+.subl{flex:1 1 100%;display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 12px}.subl .tolink{margin:-4px 0 -8px;padding:0}

@@ -469,9 +469,9 @@ function pregHtml(){
 }
 function dueLi(x){ return '<li><div class="t"><div>' + esc(x.t) + '</div><small>' + mdw(ymd(x.d)) + '까지 · ' + (x.left ? x.left + '일 남음' : '오늘까지') + '</small></div></li>'; }
 function todoLi(t){
-  var on = !!(ST.prep.todo || {})[t[0]];
+  var on = !!(ST.prep.todo || {})[t[0]], tel = !on && our() && (our().tel || {})[t[0]];
   return '<li><button class="chk" aria-pressed="' + on + '" aria-label="' + esc(t[2]) + (on ? ' 완료 취소' : ' 완료') + '" data-act="todo" data-id="' + t[0] + '"></button>' +
-    '<div class="t"><div' + (on ? ' class="done"' : '') + '>' + esc(t[2]) + '</div>' + (t[3] && SUB.full ? '<small>' + esc(t[3]) + (function(x){ return x && !on ? ' · ' + (x.s > TODAY ? md(x.s) + '부터' : md(x.e) + '까지') : ''; })(span(t)) + '</small>' : '') + '</div><span class="who">' + t[1] + '</span></li>';
+    '<div class="t"><div' + (on ? ' class="done"' : '') + '>' + esc(t[2]) + '</div>' + (t[3] && SUB.full ? '<small>' + esc(t[3]) + (function(x){ return x && !on ? ' · ' + (x.s > TODAY ? md(x.s) + '부터' : md(x.e) + '까지') : ''; })(span(t)) + '</small>' : '') + (tel ? '<a class="tel" href="tel:' + esc(tel) + '">전화 걸기 · ' + esc(tel) + '</a>' : '') + '</div><span class="who">' + t[1] + '</span></li>';
 }
 /* ---------- 구글 캘린더에 직접 넣은 일정 ---------- 보기만. 3개월 전 ~ 11개월 뒤를 10분마다, 그 밖의 달은 볼 때 받음 */
 var GC = {items:[], at:{}}, GCB = {};
@@ -504,10 +504,11 @@ function askLines(id){ var v = visitOf(id); return v ? (v.ask || '').split('\n')
 function visitNote(id){ var v = visitOf(id), n = askLines(id); return v && v.heard ? ' · 들은 말 있음' : n ? ' · 물어볼 것 ' + n + '가지' : ''; }
 function visitPics(id){ return [].concat.apply([], (ST.records || []).filter(function(r){ return r.link === 'ev:' + id; }).map(function(r){ return (r.photos || []).map(function(p, i){ return {r:r.id, i:i, p:p}; }); })); }
 function fileBtns(){ return '<div class="w2 picks"><label class="btn ghost pick">사진 찍기<input type="file" name="cam" accept="image/*" capture="environment"></label><label class="btn ghost pick">앨범·파일<input type="file" name="files" multiple accept="image/*,application/pdf"></label></div><p class="fine w2 picked" hidden></p>'; }
+function asksLeft(t){ var o = our(); return (o ? o.asks || [o.ask] : []).filter(function(q){ return (t || '').indexOf(q) < 0; }); }
 function openVisit(id){
   var e = pick('events', id), d = $('#sheet'), v = visitOf(id) || {}, ph = visitPics(id); if (!e) return; d._was = clone(v);
   d.innerHTML = '<form class="frm" data-visit="' + esc(id) + '"><h2>' + esc(e.title) + '</h2><p class="w2">' + mdw(e.date) + (e.time ? ' ' + esc(e.time) : '') + ' · ' + esc(e.who || '함께') + '</p>' +
-    '<label class="w2">물어볼 것<textarea name="ask" rows="3" maxlength="1000" placeholder="한 줄에 하나씩, 둘 다 적을 수 있습니다">' + esc(v.ask) + '</textarea></label>' + (our() && e.date >= T0 && !(ST.prep.todo || {})[our().askTodo] && (v.ask || '').indexOf(our().ask) < 0 ? '<button type="button" class="btn ghost w2" data-act="askadd">「' + esc(our().ask) + '」 넣기</button>' : '') +
+    '<label class="w2">물어볼 것<textarea name="ask" rows="3" maxlength="1000" placeholder="한 줄에 하나씩, 둘 다 적을 수 있습니다">' + esc(v.ask) + '</textarea></label>' + (our() && e.date >= T0 && !(ST.prep.todo || {})[our().askTodo] && asksLeft(v.ask).length ? '<button type="button" class="btn ghost w2" data-act="askadd">물어볼 것 ' + asksLeft(v.ask).length + '가지 한 번에 넣기</button><p class="fine w2">' + asksLeft(v.ask).map(esc).join(' · ') + '</p>' : '') +
     '<label class="w2">들은 말<textarea name="heard" rows="3" maxlength="2000" placeholder="함께 못 간 사람도 볼 수 있습니다">' + esc(v.heard) + '</textarea></label>' +
     (ph.length ? '<div class="thumbs w2">' + ph.map(function(x){ return x.p.t && IMG[x.p.t] ? '<img alt="진료 사진" src="' + IMG[x.p.t] + '">' : '<span class="file">' + esc(x.p.n || '사진') + '</span>'; }).join('') + '</div>' : '') + fileBtns() +
     '<label>다음 예약<input type="date" name="next" min="' + T0 + '"></label><label>시간<input type="time" name="ntime"></label>' +
@@ -892,7 +893,7 @@ function vMore(){
     h += card('시트에 보관만 하는 것', '<ul class="list">' + [['조리원 후보 점수·후기','가족 시트의 「조리원」 「조리원점수」 「우리후기」'],['옛 체크리스트·휴직 계산값','새 화면은 이번 주 할 일과 날짜 3개로 대신함']]
       .map(function(x){ return '<li><div class="t"><div>' + x[0] + '</div><small>' + x[1] + '</small></div></li>'; }).join('') + '</ul>');
   } else {
-    h += card('앱 정보', '<p class="fine">쀼베이비 새 원본 ' + esc(CFG.ver || '12.1') + '판(' + esc(CFG.build || '') + ') · 그림: Gemini 생성(두리) · 덕봇 그림: 직접 제작<br>저장: 가족 구글 시트 · 사진: 가족 드라이브 · 건강 기록은 가족 시트에만 저장<br>글꼴: 고운돋움·주아·나눔손글씨 펜 (SIL 오픈 폰트 라이선스)</p>');
+    h += card('앱 정보', '<p class="fine">쀼베이비 새 원본 ' + esc(CFG.ver || '12.2') + '판(' + esc(CFG.build || '') + ') · 그림: Gemini 생성(두리) · 덕봇 그림: 직접 제작<br>저장: 가족 구글 시트 · 사진: 가족 드라이브 · 건강 기록은 가족 시트에만 저장<br>글꼴: 고운돋움·주아·나눔손글씨 펜 (SIL 오픈 폰트 라이선스)</p>');
     var bk = ST.backup;
     h += card('백업과 되살리기', '<p class="fine">' + (bk && bk.at ? '마지막 백업 ' + mdw(ymd(new Date(bk.at))) + ' · 사진 ' + bk.photos + '장 확인' + (bk.miss ? ' · <b>드라이브에서 찾지 못한 사진 ' + bk.miss + '장</b>' : '') : '가족 시트를 매주 한 번 자동으로 복사합니다. 사진 점검 결과는 다음 백업 뒤에 보입니다.') + '</p>' +
       '<details><summary>자료가 사라졌을 때</summary><ul class="list"><li><div class="t"><div>글·일정·기록</div><small>가족 드라이브 「쀼베이비 → 백업」에서 날짜가 붙은 시트를 열어 필요한 줄을 지금 시트에 복사</small></div></li><li><div class="t"><div>사진</div><small>가족 드라이브 휴지통에서 30일 안에 복원. 휴지통까지 비운 사진은 되살릴 수 없음</small></div></li></ul></details>');
@@ -1115,7 +1116,7 @@ document.addEventListener('click', function(e){
   if (a === 'dlgclose'){ b.closest('dialog').close(); return; }
   if (a === 'stage'){ openStage(id); return; }
   if (a === 'recd'){ LIM.recd = !LIM.recd; return; }
-  if (a === 'askadd'){ var ta = b.form.elements.ask; ta.value = (ta.value.trim() ? ta.value.trim() + '\n' : '') + our().ask; b.remove(); return; }
+  if (a === 'askadd'){ var ta = b.form.elements.ask; ta.value = [ta.value.trim()].concat(asksLeft(ta.value)).filter(Boolean).join('\n'); if (b.nextElementSibling && b.nextElementSibling.matches('.fine')) b.nextElementSibling.remove(); b.remove(); return; }
   if (a === 'ouron'){ if (our()) ST.plan.our.off = true; else delete ST.plan.our.off; save('plan'); render(); toast(our() ? '「' + our().name + '」를 켰습니다' : '주기 화면으로 바꿨습니다'); return; }
   if (a === 'meddel' || a === 'ouragain'){
     var o0 = clone({plan:ST.plan, prep:ST.prep, events:ST.events}), ks0 = a === 'meddel' ? ['plan'] : ['plan','prep','events'];

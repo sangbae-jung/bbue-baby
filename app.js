@@ -402,7 +402,12 @@ var SKIN = 'paper', SKINS = {
   drip:{n:'핸드드립', w:'창가 카페의 주문서', bg:['#E8D9C8','#1C120D'], am:'주문하신 오늘입니다', pm:'오늘도 잘 내렸습니다'},
   nyc:{n:'맨해튼의 밤', w:'도시 옥상과 역 표지판', bg:['#E3E8F1','#0D1426'], am:'이번 역은 ○요일입니다', pm:'오늘 운행을 마칩니다'},
   lake:{n:'호수의 아침', w:'물안개 낀 호숫가', bg:['#D9EAEC','#0B1C20'], am:'물결이 잔잔합니다', pm:'오늘도 잘 지나갔습니다'},
-  court:{n:'윔블던', w:'잔디 코트와 점수판', bg:['#DFEBD3','#0E1B10'], am:'오늘은 서브 하나만', pm:'경기 종료, 수고하셨습니다'}};
+  court:{n:'윔블던', w:'잔디 코트와 점수판', bg:['#DFEBD3','#0E1B10'], am:'오늘은 서브 하나만', pm:'경기 종료, 수고하셨습니다'},
+  peak:{n:'산 정상', w:'능선과 구름', bg:['#E6E9EE','#11171E'], am:'오늘도 한 걸음씩', pm:'무사히 내려왔습니다'},
+  bar:{n:'버번 바', w:'호박색 조명 아래', bg:['#E9DEC6','#160F0A'], am:'오늘의 자리 준비했습니다', pm:'오늘 영업을 마칩니다'},
+  drive:{n:'드라이브', w:'해안 도로와 표지판', bg:['#DCEBF3','#0C151B'], am:'출발하겠습니다', pm:'집에 도착했습니다'},
+  spa:{n:'온천', w:'김이 오르는 노천탕', bg:['#E7E4EE','#14121F'], am:'물 온도 좋습니다', pm:'오늘도 푹 쉬십시오'},
+  durian:{n:'두리안 정원', w:'두리가 자라는 과수원', bg:['#F3EDC2','#14170A'], am:'오늘도 잘 익어 갑니다', pm:'나무도 쉬는 시간입니다'}};
 var LIM = {};
 function moreBtn(k, total, def){ var n = LIM[k] || def; return total > n ? '<button class="btn ghost wide" data-act="morelist" data-id="' + k + '" data-n="' + (n + def) + '">이전 기록 더 보기 (' + (total - n) + '건)</button>' : ''; }
 
@@ -913,7 +918,7 @@ function vMore(){
   } else if (t === 'set'){
     h += card('이 휴대폰', '<form class="frm" data-form="local"><label>누구의 휴대폰' + (ME() ? whoSel('me', ME()) : whoSel('me', '고르기', ['고르기','아내','남편'])) + '</label>' +
       '<label>밝기<select name="theme"><option value="auto">휴대폰 설정 따름</option><option value="paper">항상 낮</option><option value="night">항상 밤</option></select></label><label>글자 크기<select name="fs"><option value="100">보통</option><option value="112">크게</option><option value="125">아주 크게</option></select></label><label>화면 방향<select name="turn"><option value="auto">휴대폰 설정 따름</option><option value="lock">고정</option></select></label><button class="btn">저장</button></form>' + (localStorage.getItem('bb-m2') ? '' : '<p class="fine">예전에 설치한 앱이라 지금은 화면 방향을 고정해 두었습니다. 홈 화면의 쀼베이비를 지우고 다시 설치하면 휴대폰의 자동 회전 설정을 따릅니다.</p>'), '이 휴대폰에만 저장');
-    h += card('테마', [['day','낮'],['nite','밤']].map(function(x, i){ var cur = skinOf('bb-' + x[0]); return '<h3 id="sk-' + x[0] + '">' + x[1] + '에 쓸 테마</h3><div class="skins" role="group" aria-labelledby="sk-' + x[0] + '">' + Object.keys(SKINS).map(function(k){ var sc = scene(k, !!i); return '<button data-act="skin" data-n="' + x[0] + '" data-id="' + k + '" aria-pressed="' + (cur === k) + '"><i style="background-color:' + SKINS[k].bg[i] + (sc ? ';background-image:url(' + sc + ')' : '') + '"></i>' + SKINS[k].n + '</button>'; }).join('') + '</div>'; }).join('') + '<p class="fine">지금은 ' + (isNight() ? '밤' : '낮') + ' 화면입니다. 낮과 밤은 위의 「밝기」를 따릅니다.' + (sg0 === 'rest' ? ' 쉬어 가기에서는 종이로 보입니다.' : '') + '</p>', '이 휴대폰에만 저장');
+    h += card('테마', [['day','낮'],['nite','밤']].map(function(x, i){ var cur = skinOf('bb-' + x[0]); return '<h3 id="sk-' + x[0] + '">' + x[1] + '에 쓸 테마</h3><div class="skins" role="group" aria-labelledby="sk-' + x[0] + '">' + Object.keys(SKINS).map(function(k){ var sc = thumb(k, !!i); return '<button data-act="skin" data-n="' + x[0] + '" data-id="' + k + '" aria-pressed="' + (cur === k) + '"><i style="background-color:' + SKINS[k].bg[i] + (sc ? ';background-image:url(' + sc + ')' : '') + '"></i>' + SKINS[k].n + '</button>'; }).join('') + '</div>'; }).join('') + '<p class="fine">지금은 ' + (isNight() ? '밤' : '낮') + ' 화면입니다. 낮과 밤은 위의 「밝기」를 따릅니다.' + (sg0 === 'rest' ? ' 쉬어 가기에서는 종이로 보입니다.' : '') + '</p>', '이 휴대폰에만 저장');
     var sg = stage(), preg = s.stage === 'preg';
     h += card('지금 화면', '<p class="now">' + STAGES[sg] + '</p>' +
       (sg === 'prep' || sg === 'rest' ? '<button class="btn ghost wide" data-act="stage" data-id="preg">임신을 확인했어요</button>' : '') + (sg === 'preg' ? '<button class="btn ghost wide" data-act="stage" data-id="born">만났어요</button>' : '') +
@@ -935,7 +940,7 @@ function vMore(){
       .map(function(x){ return '<li><div class="t"><div>' + x[0] + '</div><small>' + x[1] + '</small></div></li>'; }).join('') + '</ul>');
   } else {
     h += logHtml(); if (logKey() && PRIV.log[0][0] === CFG.ver) localStorage.setItem('bb-log', logKey());
-    h += card('앱 정보', '<p class="fine">쀼베이비 새 원본 ' + esc(CFG.ver || '13.1') + '판(' + esc(CFG.build || '') + ') · 그림: Gemini 생성(두리) · 덕봇 그림: 직접 제작<br>저장: 가족 구글 시트 · 사진: 가족 드라이브 · 건강 기록은 가족 시트에만 저장<br>글꼴: 고운돋움·주아·나눔손글씨 펜 (SIL 오픈 폰트 라이선스)</p>');
+    h += card('앱 정보', '<p class="fine">쀼베이비 새 원본 ' + esc(CFG.ver || '13.2') + '판(' + esc(CFG.build || '') + ') · 그림: Gemini 생성(두리) · 덕봇 그림: 직접 제작<br>저장: 가족 구글 시트 · 사진: 가족 드라이브 · 건강 기록은 가족 시트에만 저장<br>글꼴: 고운돋움·주아·나눔손글씨 펜 (SIL 오픈 폰트 라이선스)</p>');
     var bk = ST.backup;
     h += card('백업과 되살리기', '<p class="fine">' + (bk && bk.at ? '마지막 백업 ' + mdw(ymd(new Date(bk.at))) + ' · 사진 ' + bk.photos + '장 확인' + (bk.miss ? ' · <b>드라이브에서 찾지 못한 사진 ' + bk.miss + '장</b>' : '') : '가족 시트를 매주 한 번 자동으로 복사합니다. 사진 점검 결과는 다음 백업 뒤에 보입니다.') + '</p>' +
       '<details><summary>자료가 사라졌을 때</summary><ul class="list"><li><div class="t"><div>글·일정·기록</div><small>가족 드라이브 「쀼베이비 → 백업」에서 날짜가 붙은 시트를 열어 필요한 줄을 지금 시트에 복사</small></div></li><li><div class="t"><div>사진</div><small>가족 드라이브 휴지통에서 30일 안에 복원. 휴지통까지 비운 사진은 되살릴 수 없음</small></div></li></ul></details>');
@@ -1420,6 +1425,7 @@ function theme(){
   d.style.fontSize = (+localStorage.getItem('bb-fs') || 100) + '%';
   var m = $('meta[name="theme-color"]'); if (m) m.content = SKINS[sk].bg[night ? 1 : 0];
 }
+function thumb(k, night){ var a = CFG.art && CFG.art.thumb && CFG.art.thumb[k]; return a ? a[night ? 1 : 0] : ''; }
 function scene(k, night){ var a = CFG.art && CFG.art.scene && CFG.art.scene[k || SKIN]; return a ? a[(night === undefined ? isNight() : night) ? 1 : 0] : ''; }
 theme();
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function(){ theme(); if (ST && !LOGIN) paint(); });

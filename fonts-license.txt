@@ -1,3 +1,8 @@
+Copyright 2008 The Sunflower Project Authors
+Copyright 2018 The Song Myung Project Authors
+Copyright (c) 2017 by TAE System & Typefaces Co.. All rights reserved.
+Copyright 2018 The Yeon Sung Project Authors
+Copyright 2021 The Dongle Project Authors (https://github.com/yangheeryu/Dongle)
 Copyright 2018 The Gaegu Project Authors (https://github.com/zesstype/Gaegu)
 Copyright 2018 The Do Hyeon Project Authors (https://github.com/woowahan-fonts)
 Copyright 2021 The Gowun Batang Project Authors (https://github.com/yangheeryu/Gowun-Batang)

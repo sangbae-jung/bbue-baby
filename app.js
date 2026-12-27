@@ -410,6 +410,14 @@ function news(){
 
 /* ---------- 홈 ---------- */
 function newsHtml(){ var w = news(); return w.length ? '<button class="butler news" data-go="' + w[0].go + '"><span class="face"><img alt="" src="' + duckImg('기쁨').replace('.webp', '-face.webp') + '"></span><span><b>' + OTHER() + '의 새 소식</b><br>' + w.map(function(x){ return x.t + ' ' + x.n + '건'; }).join(' · ') + '이 있습니다.</span></button>' : ''; }
+/* 업데이트 리포트: 새 판을 처음 열면 홈에 한 줄, 내용은 「더보기 → 앱 정보」. 자료는 PRIV.log(맨 위가 최신) */
+function logKey(){ var x = (PRIV.log || [])[0]; return x ? x[0] + '/' + x[1] : ''; }
+function logNews(){ var k = logKey(); if (!k || DEMO || stage() === 'rest' || localStorage.getItem('bb-log') === k || PRIV.log[0][0] !== CFG.ver) return ''; return '<button class="butler news" data-go="more:info"><span class="face"><img alt="" src="' + duckImg('기본').replace('.webp', '-face.webp') + '"></span><span><b>' + esc(PRIV.log[0][0]) + '판으로 바뀌었습니다</b><br>' + esc(PRIV.log[0][4]) + ' · 업데이트 리포트 보기</span></button>'; }
+function logHtml(){
+  var l = PRIV.log || [], one = function(x){ var g = [['a','추가'],['c','변경'],['f','수정']].filter(function(k){ return (x[5][k[0]] || []).length; }), li = function(a){ return '<ul>' + a.map(function(t){ return '<li>' + esc(t) + '</li>'; }).join('') + '</ul>'; };
+    return '<p class="fine">' + mdw(x[3]) + ' · 화면 ' + esc(x[0]) + ' · 서버 ' + esc(x[1]) + ' · 배포 ' + esc(x[2]) + '</p>' + g.map(function(k){ return '<h3><span class="tag ' + k[0] + '">' + k[1] + '</span></h3>' + li(x[5][k[0]]); }).join('') + '<h3><span class="tag">시험</span></h3><p>' + esc(x[6]) + '</p>' + (x[7].length ? '<h3><span class="tag">남은 확인</span></h3>' + li(x[7]) : ''); };
+  if (!l.length) return ''; return card('업데이트 리포트', '<div class="log"><p class="now">' + esc(l[0][0]) + ' · ' + esc(l[0][4]) + '</p>' + one(l[0]) + l.slice(1).map(function(x){ return '<details><summary>' + esc(x[0]) + ' · ' + esc(x[4]) + '</summary>' + one(x) + '</details>'; }).join('') + '</div><p class="fine"><a href="https://github.com/sangbae-jung/bbue-baby/commits/main" target="_blank" rel="noopener">화면 코드 변경 이력(깃허브)</a></p>', l.length + '판');
+}
 /* 상대의 부탁: 덕봇이 전달만 함. 재촉·횟수 표시 없음 */
 function asks(){ return (ST.note.items || []).filter(function(x){ return x.ask && !x.ans && ME() && x.from === OTHER(); }); }
 function askHtml(){
@@ -444,7 +452,7 @@ function vHome(){
   return '<div class="home"><div class="colA">' +
     '<figure class="cover">' + (g.src ? '<img alt="' + esc(g.title) + ' 그림" src="' + g.src + '">' : '') +
       '<figcaption class="cap"><b>' + esc(g.title) + '</b><span>' + esc(g.sub) + '</span></figcaption></figure>' +
-    '<div class="credit">그림: Gemini 생성</div>' + newsHtml() +
+    '<div class="credit">그림: Gemini 생성</div>' + newsHtml() + logNews() +
     (O ? ourHome() : card(sg === 'prep' ? '주기 상태' : '오늘', sg === 'prep' ? cycHtml(cy, 14) : pregHtml() + (sg === 'preg' ? medLine() : ''), md(TODAY) + ' ' + WD[TODAY.getDay()] + '요일')) +
     (wk ? '<button class="btn ghost wide callb" data-go="prep:call">병원에 전화할 때</button>' : '') +
   '</div><div class="colB">' +
@@ -893,7 +901,8 @@ function vMore(){
     h += card('시트에 보관만 하는 것', '<ul class="list">' + [['조리원 후보 점수·후기','가족 시트의 「조리원」 「조리원점수」 「우리후기」'],['옛 체크리스트·휴직 계산값','새 화면은 이번 주 할 일과 날짜 3개로 대신함']]
       .map(function(x){ return '<li><div class="t"><div>' + x[0] + '</div><small>' + x[1] + '</small></div></li>'; }).join('') + '</ul>');
   } else {
-    h += card('앱 정보', '<p class="fine">쀼베이비 새 원본 ' + esc(CFG.ver || '12.2') + '판(' + esc(CFG.build || '') + ') · 그림: Gemini 생성(두리) · 덕봇 그림: 직접 제작<br>저장: 가족 구글 시트 · 사진: 가족 드라이브 · 건강 기록은 가족 시트에만 저장<br>글꼴: 고운돋움·주아·나눔손글씨 펜 (SIL 오픈 폰트 라이선스)</p>');
+    h += logHtml(); if (logKey() && PRIV.log[0][0] === CFG.ver) localStorage.setItem('bb-log', logKey());
+    h += card('앱 정보', '<p class="fine">쀼베이비 새 원본 ' + esc(CFG.ver || '12.3') + '판(' + esc(CFG.build || '') + ') · 그림: Gemini 생성(두리) · 덕봇 그림: 직접 제작<br>저장: 가족 구글 시트 · 사진: 가족 드라이브 · 건강 기록은 가족 시트에만 저장<br>글꼴: 고운돋움·주아·나눔손글씨 펜 (SIL 오픈 폰트 라이선스)</p>');
     var bk = ST.backup;
     h += card('백업과 되살리기', '<p class="fine">' + (bk && bk.at ? '마지막 백업 ' + mdw(ymd(new Date(bk.at))) + ' · 사진 ' + bk.photos + '장 확인' + (bk.miss ? ' · <b>드라이브에서 찾지 못한 사진 ' + bk.miss + '장</b>' : '') : '가족 시트를 매주 한 번 자동으로 복사합니다. 사진 점검 결과는 다음 백업 뒤에 보입니다.') + '</p>' +
       '<details><summary>자료가 사라졌을 때</summary><ul class="list"><li><div class="t"><div>글·일정·기록</div><small>가족 드라이브 「쀼베이비 → 백업」에서 날짜가 붙은 시트를 열어 필요한 줄을 지금 시트에 복사</small></div></li><li><div class="t"><div>사진</div><small>가족 드라이브 휴지통에서 30일 안에 복원. 휴지통까지 비운 사진은 되살릴 수 없음</small></div></li></ul></details>');
@@ -1148,7 +1157,7 @@ document.addEventListener('click', function(e){
   if (a === 'startnow'){ addStart(T0); return; }
   var untodo = function(){ delete ST.prep.todo[id]; save('prep'); render(); };
   if (a === 'todo'){ ST.prep.todo = ST.prep.todo || {}; if (ST.prep.todo[id]) delete ST.prep.todo[id]; else { ST.prep.todo[id] = true; if (todoSet().length && todoSet()[0][1].some(function(t){ return t[0] === id; })) duckToast('기쁨', '하나 마쳤습니다.', untodo); else toast('확인했습니다', untodo); } save('prep'); render(); return; }
-  if (a === 'logout'){ if ((Object.keys(DIRTY).length || Object.keys(BUSY).length) && !window.confirm('아직 저장하지 못한 내용이 있습니다. 그래도 로그아웃할까요?')) return; var out = function(){ NOKEEP = true; wipe(); localStorage.removeItem('bb-seen'); localStorage.removeItem('bb-sug'); localStorage.removeItem('bb-wx'); localStorage.removeItem('bb-calclean'); localStorage.removeItem('bb-token'); location.reload(); }; api('logout').then(out, out); return; }
+  if (a === 'logout'){ if ((Object.keys(DIRTY).length || Object.keys(BUSY).length) && !window.confirm('아직 저장하지 못한 내용이 있습니다. 그래도 로그아웃할까요?')) return; var out = function(){ NOKEEP = true; wipe(); localStorage.removeItem('bb-seen'); localStorage.removeItem('bb-sug'); localStorage.removeItem('bb-wx'); localStorage.removeItem('bb-log'); localStorage.removeItem('bb-calclean'); localStorage.removeItem('bb-token'); location.reload(); }; api('logout').then(out, out); return; }
   if (a === 'startdel'){ ST.prep.starts = (ST.prep.starts || []).filter(function(d){ return d !== id; }); save('prep'); render(); toast(mdw(id) + ' 기록을 지웠습니다', function(){ if (ST.prep.starts.indexOf(id) < 0) ST.prep.starts = ST.prep.starts.concat([id]).sort(); save('prep'); render(); }); return; }
   render();
 });

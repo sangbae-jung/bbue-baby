@@ -228,3 +228,8 @@ summary{list-style:none}summary::after{content:'';margin-left:auto;width:9px;hei
 .sug{flex-wrap:wrap}.sug h2{margin:2px 0}.sug .t{min-height:88px}.sug .acts{flex:1 1 100%}.sug .acts .btn{flex:1 1 auto}
 .chips2{flex:1 1 100%;display:grid;grid-template-columns:repeat(4,1fr);border:1px solid var(--line);border-radius:var(--r1);overflow:hidden}.chips2 button{min-height:44px;padding:0 4px;border:0;background:none;color:var(--sub);font-size:var(--s14);cursor:pointer}.chips2 button+button{border-left:1px solid var(--line)}.chips2 button[aria-pressed="true"]{color:var(--ink);font-weight:700;background:var(--bg)}
 .subl{flex:1 1 100%;display:flex;flex-wrap:wrap;justify-content:space-between;gap:0 12px}.subl .tolink{margin:-4px 0 -8px;padding:0}
+
+/* 12판: 함께한 달 */
+#tmonth{position:relative}#tmonth h2{min-height:44px;padding-right:104px}
+.cnts{display:flex;gap:8px;margin-bottom:10px}.cnts div{flex:1;text-align:center;background:var(--bg);border-radius:var(--r1);padding:8px 4px}.cnts b{display:block;font-family:var(--f-title);font-weight:400;font-size:var(--s20);color:var(--terra)}.cnts span{font-size:var(--s14);color:var(--sub)}
+.tog li{min-height:40px;padding:6px 0;justify-content:space-between}.tog small{flex:none}

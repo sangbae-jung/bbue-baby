@@ -1,4 +1,4 @@
-/* 쀼베이비 새 원본 11판 — 화면 코드 (깃허브 주소 · 저장 = 가족 Apps Script 창구 doPost) */
+/* 쀼베이비 새 원본 12판 — 화면 코드 (깃허브 주소 · 저장 = 가족 Apps Script 창구 doPost) */
 (function(){
 'use strict';
 var CFG = window.BB_CFG || {};
@@ -671,17 +671,32 @@ function ideaOk(x){
   if (f.indexOf('x') >= 0 && (sg === 'preg' || st && st.k !== 'a')) return false; if (f.indexOf('p') >= 0 && sg === 'preg') return false;
   return true;
 }
+/* 오늘 날씨: 공개 자료(open-meteo)에서 서울·화성·인천을 하루 몇 번만 받음. 못 받으면 날씨 없이 추천 */
+var WXB = 0;
+function wx(){
+  var m = null; try { m = JSON.parse(localStorage.getItem('bb-wx')); } catch (e) {} var ok = m && m.d === T0;
+  if (!DEMO && PRIV.wx && !FIXED && (!ok || Date.now() - m.at > 3 * 36e5) && Date.now() - WXB > 6e5){ WXB = Date.now();
+    fetch('https://api.open-meteo.com/v1/forecast?latitude=' + PRIV.wx.map(function(x){ return x[0]; }).join(',') + '&longitude=' + PRIV.wx.map(function(x){ return x[1]; }).join(',') + '&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,snowfall_sum&timezone=Asia%2FSeoul&forecast_days=1').then(function(r){ return r.json(); }).then(function(r){
+      var a = [].concat(r).map(function(z){ return z.daily; }).filter(function(y){ return y && y.time[0] === T0; }); if (!a.length) return;
+      var mid = function(k){ var v = a.map(function(y){ return y[k][0] || 0; }).sort(function(p, q){ return p - q; }); return v[Math.floor(v.length / 2)]; };      // 세 곳의 가운데 값
+      localStorage.setItem('bb-wx', JSON.stringify({d:T0, at:Date.now(), hi:mid('temperature_2m_max'), mm:mid('precipitation_sum'), p:mid('precipitation_probability_max'), sn:mid('snowfall_sum')})); if (VIEW === 'taste') paint(); }).catch(function(){}); }
+  if (!ok) return ''; return m.sn >= .5 ? '눈 소식이 있습니다' : m.mm >= 1 && m.p >= 50 ? '비 소식이 있습니다' : m.hi <= 0 ? '많이 추운 날입니다' : m.hi >= 33 ? '많이 더운 날입니다' : '';
+}
 function suggest(){
   if (stage() === 'rest') return null;
   var s = sugst(), D = Math.floor((pd(T0) - pd('2026-01-01')) / 864e5 + .5), q = our() && ourStep().quiet, b = stage() === 'born', by = function(k){ return function(x, y){ return hs(k + (x.id || x[0])) - hs(k + (y.id || y[0])); }; };
   var hit = function(kind, out){ return !s.f || (s.f === 'eat' ? kind === '먹기' : s.f === 'out' ? out : !out); };
   var own = likes().filter(function(y){ var p = planOf(y); return !(p && p.date >= T0) && !(y.last && diff(TODAY, pd(y.last)) < 7) && !((q || b) && y.w !== '보기' && y.w !== '먹기') && Date.now() - (parseInt(y.id.slice(-12, -4), 36) || 0) > 2 * 864e5 && hit(y.w, y.w === '가기'); }).sort(by(T0));   // 방금 넣은 것은 이틀 뒤부터
   var id = (PRIV.ideas || []).filter(function(x){ return ideaOk(x) && hit(x[1], x[4].indexOf('o') >= 0); }).sort(by('k')), l = [];
-  if (id.length){ var a = id.splice(D % id.length, 1)[0]; id.sort(by(T0)); id.unshift(a); }
-  if (D % 3 === 1 && own.length) l.push(own.shift());
-  while (id.length || own.length){ l = l.concat(id.splice(0, 3)); if (own.length) l.push(own.shift()); }
+  /* 좋아하는 곳은 사흘에 한 번 첫 추천, 그 뒤로도 세 가지마다 하나. 궂은 날은 집에서 할 것부터 */
+  var bad = s.f === 'out' ? '' : wx(), isO = function(x){ return x[4].indexOf('o') >= 0; }, FV = PRIV.fav || [], fv = id.filter(function(x){ return FV.indexOf(x[0]) >= 0; }), et = id.filter(function(x){ return FV.indexOf(x[0]) < 0; });
+  var turn = function(a, n){ var c = bad ? a.filter(function(x){ return !isO(x); }) : a; if (!c.length) c = a; var f = c[n % c.length]; a = a.filter(function(x){ return x !== f; }).sort(by(T0)); if (bad) a.sort(function(x, y){ return isO(x) - isO(y); }); return f ? [f].concat(a) : a; };
+  fv = turn(fv, Math.floor(D / 3)); et = turn(et, D);
+  if (D % 3 === 1 && own.length) l.push(own.shift()); else if (D % 3 === 2 && fv.length) l.push(fv.shift());
+  while (et.length || fv.length || own.length){ l = l.concat(et.splice(0, 2)); if (fv.length) l.push(fv.shift()); if (own.length) l.push(own.shift()); }
+  if (bad) l = l.filter(function(x){ return !(x.k ? x.w === '가기' : isO(x)); }).concat(l.filter(function(x){ return x.k ? x.w === '가기' : isO(x); }));
   var y = l.length ? l[s.n % l.length] : null; if (y && !y.k) y = {k:'idea', id:y[0], w:y[1], t:y[2], n:y[3], wk:y[4].indexOf('w') >= 0};
-  return {y:y, n:l.length, f:s.f, h:q ? '쉬면서, 이건 어떠십니까' : y && y.wk ? '이번 주말, 이건 어떠십니까' : '오늘은 이건 어떠십니까'};
+  return {y:y, n:l.length, f:s.f, h:bad && y ? bad + '. 이건 어떠십니까' : q ? '쉬면서, 이건 어떠십니까' : y && y.wk ? '이번 주말, 이건 어떠십니까' : '오늘은 이건 어떠십니까'};
 }
 function sugHtml(){
   var s = suggest(); if (!s || !s.n && !s.f) return ''; var y = s.y, k = y ? ' data-k="' + y.k + '" data-id="' + esc(y.id) + '"' : '', sk = ST.taste.skip.length;
@@ -702,6 +717,23 @@ function likeRow(y){
   var p = planOf(y), s = [y.w].concat(y.s).filter(Boolean).map(esc); if (p) s.push('<b class="when">' + (p.date >= T0 ? mdw(p.date) + (p.time ? ' ' + esc(p.time) : '') : md(pd(p.date)) + ', 어떠셨어요?') + '</b>');
   return ed(y.k, y.id, '<div>' + (y.url ? '<a href="' + esc(y.url) + '" target="_blank" rel="noopener">' + esc(y.t) + '</a>' : esc(y.t)) + '</div><small>' + s.join(' · ') + '</small>', 'like') + '<button class="btn sm" data-act="did" data-k="' + y.k + '" data-id="' + esc(y.id) + '" aria-label="' + esc(y.t) + ' 했어요">했어요</button>';
 }
+/* 함께한 달: 「했어요」로 남긴 것만 모음. 병원·건강·다른 기록은 넣지 않음 */
+var MONB = 0;
+function together(m){
+  var T = ST.taste, o = [], put = function(w, t, d){ if (d && d.slice(0, 7) === m) o.push({w:w, t:t, d:d}); };
+  T.foods.forEach(function(x){ (x.eats || []).forEach(function(d){ put('먹은 것', x.name, d); }); }); T.wish.forEach(function(x){ if (x.done) put(x.kind === '하기' ? '한 것' : '간 곳', x.title, x.on); });
+  T.weekend.forEach(function(x){ put('간 곳', x.place || x.kind, x.date); }); T.videos.forEach(function(x){ if (x.done) put('본 것', x.title, x.on); });
+  return o.sort(function(a, b){ return a.d < b.d ? -1 : 1; });
+}
+function monthHtml(){
+  var d = new Date(TODAY.getFullYear(), TODAY.getMonth() + MONB, 1), m = ymd(d).slice(0, 7), l = together(m), ph = []; if (stage() === 'rest' || !MONB && !l.length && !together(ymd(new Date(TODAY.getFullYear(), TODAY.getMonth() - 1, 1)).slice(0, 7)).length) return '';
+  (ST.records || []).forEach(function(r){ if (/^us:/.test(r.link || '') && r.date.slice(0, 7) === m) (r.photos || []).forEach(function(p, i){ if (p.t) ph.push({t:p.t, r:r.id, i:i, a:r.text}); }); }); ph = ph.slice(-6);
+  var need = ph.map(function(p){ return p.t; }).filter(function(t){ return !(t in IMG); }); if (need.length && !monthHtml.b && !(monthHtml.w > Date.now())){ monthHtml.b = true; api('imgs', {ids:need}).then(function(r){ monthHtml.b = false; if (!r || r.ok === false) throw 0; need.forEach(function(t){ IMG[t] = (r.imgs || {})[t] || ''; }); persistImg(); if (VIEW === 'taste') paint(); }).catch(function(){ monthHtml.b = false; monthHtml.w = Date.now() + 60000; }); }
+  var c = ['먹은 것','간 곳','한 것','본 것'].map(function(w){ return [w, l.filter(function(x){ return x.w === w; }).length]; }).filter(function(x){ return x[1]; });
+  return card((d.getFullYear() !== TODAY.getFullYear() ? d.getFullYear() + '년 ' : '') + (d.getMonth() + 1) + '월에 함께한 것', '<div class="mbar"><button data-act="tmon" data-n="-1" aria-label="이전 달">‹</button>' + (MONB < 0 ? '<button data-act="tmon" data-n="1" aria-label="다음 달">›</button>' : '') + '</div>' +
+    (l.length ? '<div class="cnts">' + c.map(function(x){ return '<div><b>' + x[1] + '</b><span>' + x[0] + '</span></div>'; }).join('') + '</div>' + (ph.length ? '<div class="thumbs">' + ph.map(function(p){ return '<button class="th" data-act="photo" data-id="' + esc(p.r) + '" data-n="' + p.i + '" aria-label="' + esc(p.a) + ' 사진 크게 보기">' + (IMG[p.t] ? '<img alt="" src="' + IMG[p.t] + '">' : '<span class="file">사진</span>') + '</button>'; }).join('') + '</div>' : '') +
+      '<ul class="list tog">' + l.slice(-(LIM.tog || 6)).map(function(x){ return '<li><div class="t">' + esc(x.t) + '</div><small>' + md(pd(x.d)) + '</small></li>'; }).join('') + '</ul>' + (l.length > (LIM.tog || 6) ? '<button class="btn ghost wide" data-act="morelist" data-id="tog" data-n="200">모두 보기 (' + l.length + ')</button>' : '') : empty('이 달에 남긴 것은 없습니다.')), '', 'tmonth');
+}
 function vTaste(){
   var sg = stage(), T = ST.taste, notes = (ST.note.items || []).slice().sort(function(a,b){ return b.at - a.at; }), l = likes(), h;
   l.sort(function(a, b){ var p = planOf(a), q = planOf(b); return (p ? p.date : '9') < (q ? q.date : '9') ? -1 : (p ? p.date : '9') > (q ? q.date : '9') ? 1 : 0; });
@@ -712,6 +744,7 @@ function vTaste(){
     (l.length ? listOf(l.slice(0, LIM.like || 10), likeRow) + (l.length > (LIM.like || 10) ? '<button class="btn ghost wide" data-act="morelist" data-id="like" data-n="' + ((LIM.like || 10) + 20) + '">더 보기 (' + (l.length - (LIM.like || 10)) + '개)</button>' : '') + '<p class="fine">누르면 날짜를 정하거나 고칠 수 있습니다.</p>' : empty('하나 넣어 두면 덕봇이 골라 권해 드립니다.')), l.length ? l.length + '개' : '');
   var dr = T.dreams.filter(function(x){ return !x.done; });
   if (sg !== 'rest' && dr.length) h += card('언젠가 셋이서', listOf(dr, function(x){ return ed('dreams', x.id, '<div>' + esc(x.title) + '</div>') + '<button class="btn sm" data-act="did" data-k="dreams" data-id="' + esc(x.id) + '" aria-label="' + esc(x.title) + ' 이뤘어요">이뤘어요</button>' + delBtn('ddel', x.id, x.title); }));
+  h += monthHtml();
   var dn = T.wish.filter(function(x){ return x.done; }).map(function(x){ return {k:'wish', id:x.id, t:x.title, d:x.on, a:'wsdel'}; }).concat(T.weekend.map(function(x){ return {k:'weekend', id:x.id, t:x.place || x.kind, d:x.date, s:x.kind, a:'wdel'}; })).sort(function(a, b){ return a.d < b.d ? 1 : -1; })
     .concat(T.videos.filter(function(x){ return x.done; }).map(function(x){ return {k:'videos', id:x.id, t:x.title, s:'보기', a:'vdel'}; }), sg === 'rest' ? [] : T.dreams.filter(function(x){ return x.done; }).map(function(x){ return {k:'dreams', id:x.id, t:x.title, s:'언젠가 셋이서', a:'ddel'}; }));
   if (dn.length) h += '<details class="card"' + (LIM['d_함께한 것'] ? ' open' : '') + '><summary>함께한 것 ' + dn.length + '가지</summary>' + listOf(dn.slice(0, LIM.didl || 20), function(x){ return ed(x.k, x.id, '<div>' + esc(x.t) + '</div><small>' + [x.d ? mdw(x.d) : '', esc(x.s)].filter(Boolean).join(' · ') + '</small>') + (x.k === 'weekend' ? '' : '<button class="btn sm" data-act="again" data-k="' + x.k + '" data-id="' + esc(x.id) + '">다시</button>') + delBtn(x.a, x.id, x.t); }) + moreBtn('didl', dn.length, 20) + '</details>';
@@ -731,7 +764,7 @@ function openDid(k, id){
     '<div class="acts w2"><button class="btn ghost" value="mark">표시만</button><button class="btn">저장</button></div></form>';
   openDlg(d);
 }
-function markDid(k, x, day){ if (k === 'foods') x.eats = (x.eats || []).filter(function(d){ return d !== day; }).concat([day]).sort(); else { x.done = true; if (k === 'wish') x.on = day; } save('taste'); }
+function markDid(k, x, day){ if (k === 'foods') x.eats = (x.eats || []).filter(function(d){ return d !== day; }).concat([day]).sort(); else { x.done = true; if (k !== 'dreams') x.on = day; } save('taste'); }
 document.addEventListener('submit', function(e){
   var f = e.target.closest('form[data-like],form[data-did]'); if (!f) return; e.preventDefault(); if (!ST || LOGIN || RECBUSY) return;
   var k = f.dataset.like || f.dataset.did, id = f.dataset.id, y = like(k, id), d = $('#sheet'), day = f.elements.date.value; if (!y){ toast('이미 지워진 내용입니다'); d.close(); return; } if (!isD(day)){ toast('날짜를 넣어 주세요'); return; }
@@ -744,7 +777,7 @@ document.addEventListener('submit', function(e){
   if (!f._done){ f._done = true; markDid(k, y.x, day); }
   if (only){ d.close(); render(); toast('함께한 것으로 표시했습니다', function(){ var z = pick(k, id); if (z){ Object.keys(z).forEach(function(n){ delete z[n]; }); Object.assign(z, was); } save('taste'); render(); }); return; }
   f._id = f._id || uid('r'); f._memo = f._memo || {ok:{}};
-  busyUp(btn, upload({id:f._id, fresh:true, date:day, type:files.length ? '사진' : '메모', text:y.t + (tx ? '\n' + tx : ''), value:''}, [], files, btn, f._memo), function(){ d.close(); render(); });
+  busyUp(btn, upload({id:f._id, fresh:true, date:day, type:files.length ? '사진' : '메모', text:y.t + (tx ? '\n' + tx : ''), value:'', link:'us:' + id}, [], files, btn, f._memo), function(){ d.close(); render(); });
 });
 function listOf(arr, row){ arr = arr || []; return arr.length ? '<ul class="list">' + arr.map(function(x){ return '<li>' + row(x) + '</li>'; }).join('') + '</ul>' : empty('아직 없습니다.'); }
 
@@ -859,7 +892,7 @@ function vMore(){
     h += card('시트에 보관만 하는 것', '<ul class="list">' + [['조리원 후보 점수·후기','가족 시트의 「조리원」 「조리원점수」 「우리후기」'],['옛 체크리스트·휴직 계산값','새 화면은 이번 주 할 일과 날짜 3개로 대신함']]
       .map(function(x){ return '<li><div class="t"><div>' + x[0] + '</div><small>' + x[1] + '</small></div></li>'; }).join('') + '</ul>');
   } else {
-    h += card('앱 정보', '<p class="fine">쀼베이비 새 원본 ' + esc(CFG.ver || '11') + '판(' + esc(CFG.build || '') + ') · 그림: Gemini 생성(두리) · 덕봇 그림: 직접 제작<br>저장: 가족 구글 시트 · 사진: 가족 드라이브 · 건강 기록은 가족 시트에만 저장<br>글꼴: 고운돋움·주아·나눔손글씨 펜 (SIL 오픈 폰트 라이선스)</p>');
+    h += card('앱 정보', '<p class="fine">쀼베이비 새 원본 ' + esc(CFG.ver || '12') + '판(' + esc(CFG.build || '') + ') · 그림: Gemini 생성(두리) · 덕봇 그림: 직접 제작<br>저장: 가족 구글 시트 · 사진: 가족 드라이브 · 건강 기록은 가족 시트에만 저장<br>글꼴: 고운돋움·주아·나눔손글씨 펜 (SIL 오픈 폰트 라이선스)</p>');
     var bk = ST.backup;
     h += card('백업과 되살리기', '<p class="fine">' + (bk && bk.at ? '마지막 백업 ' + mdw(ymd(new Date(bk.at))) + ' · 사진 ' + bk.photos + '장 확인' + (bk.miss ? ' · <b>드라이브에서 찾지 못한 사진 ' + bk.miss + '장</b>' : '') : '가족 시트를 매주 한 번 자동으로 복사합니다. 사진 점검 결과는 다음 백업 뒤에 보입니다.') + '</p>' +
       '<details><summary>자료가 사라졌을 때</summary><ul class="list"><li><div class="t"><div>글·일정·기록</div><small>가족 드라이브 「쀼베이비 → 백업」에서 날짜가 붙은 시트를 열어 필요한 줄을 지금 시트에 복사</small></div></li><li><div class="t"><div>사진</div><small>가족 드라이브 휴지통에서 30일 안에 복원. 휴지통까지 비운 사진은 되살릴 수 없음</small></div></li></ul></details>');
@@ -1103,17 +1136,18 @@ document.addEventListener('click', function(e){
   if (a === 'like'){ openLike(b.dataset.k, id); return; }
   if (a === 'did'){ openDid(b.dataset.k, id); return; }
   if (a === 'sugnext'){ var sn = sugst(); sugset(sn.n + 1, sn.f); render(); return; }
+  if (a === 'tmon'){ MONB = Math.min(0, MONB + +b.dataset.n); LIM.tog = 0; render(); return; }
   if (a === 'sugf'){ sugset(0, id); render(); return; }
   if (a === 'sugadd'){ var ni = addIdea(id); render(); toast('목록에 담았습니다', function(){ ST.taste[ni.k] = ST.taste[ni.k].filter(function(z){ return z.id !== ni.id; }); save('taste'); render(); }); return; }
   if (a === 'sugskip' || a === 'sugback'){ var s0 = clone(ST.taste.skip); ST.taste.skip = a === 'sugback' ? [] : s0.concat([{id:id}]); save('taste'); render(); toast(a === 'sugback' ? '뺀 추천을 되돌렸습니다' : '앞으로 권하지 않겠습니다', function(){ ST.taste.skip = s0; save('taste'); render(); }); return; }
-  if (a === 'again'){ var ag = pick(b.dataset.k, id); if (ag){ ag.done = false; if (b.dataset.k === 'wish') ag.on = ''; save('taste'); render(); toast('목록으로 되돌렸습니다'); } return; }
+  if (a === 'again'){ var ag = pick(b.dataset.k, id); if (ag){ ag.done = false; if (b.dataset.k !== 'dreams') ag.on = ''; save('taste'); render(); toast('목록으로 되돌렸습니다'); } return; }
   if (a === 'rdel'){ dropRec(id); return; }
   if (a === 'retry'){ retryAll(); return; }
   if (a === 'discard'){ if (window.confirm('저장하지 못한 변경을 버리고 마지막으로 저장된 내용으로 돌아갈까요?')){ Object.keys(FAIL).forEach(function(k){ ST[k] = clone(BASE[k]); delete DIRTY[k]; delete FAIL[k]; clearTimeout(SAVE_T[k]); }); norm(); bar(); idle(); render(); STALE = true; check(); } return; }
   if (a === 'startnow'){ addStart(T0); return; }
   var untodo = function(){ delete ST.prep.todo[id]; save('prep'); render(); };
   if (a === 'todo'){ ST.prep.todo = ST.prep.todo || {}; if (ST.prep.todo[id]) delete ST.prep.todo[id]; else { ST.prep.todo[id] = true; if (todoSet().length && todoSet()[0][1].some(function(t){ return t[0] === id; })) duckToast('기쁨', '하나 마쳤습니다.', untodo); else toast('확인했습니다', untodo); } save('prep'); render(); return; }
-  if (a === 'logout'){ if ((Object.keys(DIRTY).length || Object.keys(BUSY).length) && !window.confirm('아직 저장하지 못한 내용이 있습니다. 그래도 로그아웃할까요?')) return; var out = function(){ NOKEEP = true; wipe(); localStorage.removeItem('bb-seen'); localStorage.removeItem('bb-sug'); localStorage.removeItem('bb-calclean'); localStorage.removeItem('bb-token'); location.reload(); }; api('logout').then(out, out); return; }
+  if (a === 'logout'){ if ((Object.keys(DIRTY).length || Object.keys(BUSY).length) && !window.confirm('아직 저장하지 못한 내용이 있습니다. 그래도 로그아웃할까요?')) return; var out = function(){ NOKEEP = true; wipe(); localStorage.removeItem('bb-seen'); localStorage.removeItem('bb-sug'); localStorage.removeItem('bb-wx'); localStorage.removeItem('bb-calclean'); localStorage.removeItem('bb-token'); location.reload(); }; api('logout').then(out, out); return; }
   if (a === 'startdel'){ ST.prep.starts = (ST.prep.starts || []).filter(function(d){ return d !== id; }); save('prep'); render(); toast(mdw(id) + ' 기록을 지웠습니다', function(){ if (ST.prep.starts.indexOf(id) < 0) ST.prep.starts = ST.prep.starts.concat([id]).sort(); save('prep'); render(); }); return; }
   render();
 });

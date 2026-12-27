@@ -400,7 +400,9 @@ function ed(k, id, inner, act){ return '<div class="t ed" role="button" tabindex
 var SKIN = 'paper', SKINS = {
   paper:{n:'종이', w:'그림책 종이와 올리브', bg:['#F5EFE4','#1D1A17']},
   drip:{n:'핸드드립', w:'창가 카페의 주문서', bg:['#E8D9C8','#1C120D'], am:'주문하신 오늘입니다', pm:'오늘도 잘 내렸습니다'},
-  nyc:{n:'맨해튼의 밤', w:'도시 옥상과 역 표지판', bg:['#E3E8F1','#0D1426'], am:'이번 역은 ○요일입니다', pm:'오늘 운행을 마칩니다'}};
+  nyc:{n:'맨해튼의 밤', w:'도시 옥상과 역 표지판', bg:['#E3E8F1','#0D1426'], am:'이번 역은 ○요일입니다', pm:'오늘 운행을 마칩니다'},
+  lake:{n:'호수의 아침', w:'물안개 낀 호숫가', bg:['#D9EAEC','#0B1C20'], am:'물결이 잔잔합니다', pm:'오늘도 잘 지나갔습니다'},
+  court:{n:'윔블던', w:'잔디 코트와 점수판', bg:['#DFEBD3','#0E1B10'], am:'오늘은 서브 하나만', pm:'경기 종료, 수고하셨습니다'}};
 var LIM = {};
 function moreBtn(k, total, def){ var n = LIM[k] || def; return total > n ? '<button class="btn ghost wide" data-act="morelist" data-id="' + k + '" data-n="' + (n + def) + '">이전 기록 더 보기 (' + (total - n) + '건)</button>' : ''; }
 
@@ -910,7 +912,7 @@ function vMore(){
   if (t === 'aid'){ h += vAid();
   } else if (t === 'set'){
     h += card('이 휴대폰', '<form class="frm" data-form="local"><label>누구의 휴대폰' + (ME() ? whoSel('me', ME()) : whoSel('me', '고르기', ['고르기','아내','남편'])) + '</label>' +
-      '<label>밝기<select name="theme"><option value="auto">휴대폰 설정 따름</option><option value="paper">항상 낮</option><option value="night">항상 밤</option></select></label><label>글자 크기<select name="fs"><option value="100">보통</option><option value="112">크게</option><option value="125">아주 크게</option></select></label><button class="btn">저장</button></form>', '이 휴대폰에만 저장');
+      '<label>밝기<select name="theme"><option value="auto">휴대폰 설정 따름</option><option value="paper">항상 낮</option><option value="night">항상 밤</option></select></label><label>글자 크기<select name="fs"><option value="100">보통</option><option value="112">크게</option><option value="125">아주 크게</option></select></label><label>화면 방향<select name="turn"><option value="auto">휴대폰 설정 따름</option><option value="lock">고정</option></select></label><button class="btn">저장</button></form>' + (localStorage.getItem('bb-m2') ? '' : '<p class="fine">예전에 설치한 앱이라 지금은 화면 방향을 고정해 두었습니다. 홈 화면의 쀼베이비를 지우고 다시 설치하면 휴대폰의 자동 회전 설정을 따릅니다.</p>'), '이 휴대폰에만 저장');
     h += card('테마', [['day','낮'],['nite','밤']].map(function(x, i){ var cur = skinOf('bb-' + x[0]); return '<h3 id="sk-' + x[0] + '">' + x[1] + '에 쓸 테마</h3><div class="skins" role="group" aria-labelledby="sk-' + x[0] + '">' + Object.keys(SKINS).map(function(k){ var sc = scene(k, !!i); return '<button data-act="skin" data-n="' + x[0] + '" data-id="' + k + '" aria-pressed="' + (cur === k) + '"><i style="background-color:' + SKINS[k].bg[i] + (sc ? ';background-image:url(' + sc + ')' : '') + '"></i>' + SKINS[k].n + '</button>'; }).join('') + '</div>'; }).join('') + '<p class="fine">지금은 ' + (isNight() ? '밤' : '낮') + ' 화면입니다. 낮과 밤은 위의 「밝기」를 따릅니다.' + (sg0 === 'rest' ? ' 쉬어 가기에서는 종이로 보입니다.' : '') + '</p>', '이 휴대폰에만 저장');
     var sg = stage(), preg = s.stage === 'preg';
     h += card('지금 화면', '<p class="now">' + STAGES[sg] + '</p>' +
@@ -933,7 +935,7 @@ function vMore(){
       .map(function(x){ return '<li><div class="t"><div>' + x[0] + '</div><small>' + x[1] + '</small></div></li>'; }).join('') + '</ul>');
   } else {
     h += logHtml(); if (logKey() && PRIV.log[0][0] === CFG.ver) localStorage.setItem('bb-log', logKey());
-    h += card('앱 정보', '<p class="fine">쀼베이비 새 원본 ' + esc(CFG.ver || '13') + '판(' + esc(CFG.build || '') + ') · 그림: Gemini 생성(두리) · 덕봇 그림: 직접 제작<br>저장: 가족 구글 시트 · 사진: 가족 드라이브 · 건강 기록은 가족 시트에만 저장<br>글꼴: 고운돋움·주아·나눔손글씨 펜 (SIL 오픈 폰트 라이선스)</p>');
+    h += card('앱 정보', '<p class="fine">쀼베이비 새 원본 ' + esc(CFG.ver || '13.1') + '판(' + esc(CFG.build || '') + ') · 그림: Gemini 생성(두리) · 덕봇 그림: 직접 제작<br>저장: 가족 구글 시트 · 사진: 가족 드라이브 · 건강 기록은 가족 시트에만 저장<br>글꼴: 고운돋움·주아·나눔손글씨 펜 (SIL 오픈 폰트 라이선스)</p>');
     var bk = ST.backup;
     h += card('백업과 되살리기', '<p class="fine">' + (bk && bk.at ? '마지막 백업 ' + mdw(ymd(new Date(bk.at))) + ' · 사진 ' + bk.photos + '장 확인' + (bk.miss ? ' · <b>드라이브에서 찾지 못한 사진 ' + bk.miss + '장</b>' : '') : '가족 시트를 매주 한 번 자동으로 복사합니다. 사진 점검 결과는 다음 백업 뒤에 보입니다.') + '</p>' +
       '<details><summary>자료가 사라졌을 때</summary><ul class="list"><li><div class="t"><div>글·일정·기록</div><small>가족 드라이브 「쀼베이비 → 백업」에서 날짜가 붙은 시트를 열어 필요한 줄을 지금 시트에 복사</small></div></li><li><div class="t"><div>사진</div><small>가족 드라이브 휴지통에서 30일 안에 복원. 휴지통까지 비운 사진은 되살릴 수 없음</small></div></li></ul></details>');
@@ -990,7 +992,7 @@ function render(){
   $$('.nav button').forEach(function(b){ b.setAttribute('aria-current', b.dataset.view === VIEW ? 'page' : 'false'); if (b.dataset.view === 'prep') b.lastChild.textContent = stage() === 'prep' ? '준비' : '건강'; });
   var sk = VIEW === 'cal' ? 'cal' : VIEW === 'rec' ? 'rec' : VIEW === 'taste' ? 'note' : VIEW === 'prep' && SUB.prep === 'health' ? 'health' : ''; if (sk && !document.hidden) markSeen(sk);
   var nw = news(); $$('.nav button').forEach(function(b){ var on = nw.some(function(x){ return x.v === b.dataset.view; }); b.classList.toggle('dot', on); if (on) b.title = '새 소식'; else b.removeAttribute('title'); });
-  var th = $('select[name="theme"]'); if (th){ th.value = localStorage.getItem('bb-theme') || 'auto'; $('select[name="fs"]').value = localStorage.getItem('bb-fs') || '100'; }
+  var th = $('select[name="theme"]'); if (th){ th.value = localStorage.getItem('bb-theme') || 'auto'; $('select[name="fs"]').value = localStorage.getItem('bb-fs') || '100'; $('select[name="turn"]').value = localStorage.getItem('bb-turn') || 'auto'; }
   if (SHARE) openShare();
   $$('#view form[data-form]').forEach(function(f){ var d = DRAFT[f.dataset.form]; if (d) f.replaceWith(d); });
   if (act && act !== document.body && document.contains(act) && act.closest('#view')) act.focus({preventScroll:true}); else if (at){ var ae = $('#view ' + at); if (ae) ae.focus({preventScroll:true}); }
@@ -1337,7 +1339,7 @@ document.addEventListener('submit', function(e){
   else if (k === 'lv'){ ST.plan.lv = {}; if (isD(v.from)) ST.plan.lv.from = v.from; if (+v.months) ST.plan.lv.months = Math.min(18, Math.max(1, Math.round(+v.months))); save('plan'); toast('저장했습니다'); }
   else if (k === 'event'){ if (!v.title || !isD(v.date)){ toast('제목과 날짜를 넣어 주세요'); return; } ST.events = (ST.events || []).concat([{id:uid('e'), title:v.title, date:v.date, time:v.time, type:v.type, who:v.who, memo:'', by:by, at:Date.now()}]); save('events'); if (isD(v.date)){ CD = v.date; CM = CD.slice(0, 7); } $('#sheet').close(); toast('일정을 넣었습니다'); }
   else if (k === 'note'){ ST.note.items = (ST.note.items || []).concat([{id:uid('n'), from:by, text:v.text, at:Date.now(), ask:!!(e.submitter && e.submitter.value === 'ask')}]); save('note'); toast(e.submitter && e.submitter.value === 'ask' ? '덕봇이 전하겠습니다' : '한마디를 남겼습니다'); }
-  else if (k === 'local'){ if (!/^(아내|남편)$/.test(v.me)){ toast('누구의 휴대폰인지 골라 주세요'); return; } localStorage.setItem('bb-me', v.me); localStorage.setItem('bb-theme', v.theme); localStorage.setItem('bb-fs', v.fs); theme(); toast('저장했습니다'); }
+  else if (k === 'local'){ if (!/^(아내|남편)$/.test(v.me)){ toast('누구의 휴대폰인지 골라 주세요'); return; } localStorage.setItem('bb-me', v.me); localStorage.setItem('bb-theme', v.theme); localStorage.setItem('bb-fs', v.fs); localStorage.setItem('bb-turn', v.turn); TURN = ''; hold(); theme(); toast('저장했습니다'); }
   else if (k === 'settings'){ if (!saveDates(v)) return; toast('저장했습니다'); }
   else if (k === 'rec'){ saveRecord(v, f); return; }
   sent(f); render();
@@ -1399,6 +1401,16 @@ function demoApi(fn, a){
 }
 
 /* ---------- 시작 ---------- */
+/* 화면 방향: 설치할 때 박힌 설정은 앱이 읽을 수 없어, 새 설치본만 여는 주소(m=2)로 구분.
+   새 설치본 = 휴대폰의 자동 회전 설정을 따름. 예전 설치본(회전 잠금을 무시)·「고정」을 고른 휴대폰 = 앱이 잡아 둠. 폴드 펼침은 펼친 그때의 방향 */
+if (/[?&]m=2/.test(location.search)) localStorage.setItem('bb-m2', '1');
+var TURN = '', TURN_T;
+function hold(){
+  var o = screen.orientation, big = Math.min(screen.width, screen.height) >= 600, free = localStorage.getItem('bb-m2') && localStorage.getItem('bb-turn') !== 'lock', k = free ? 'free' : big ? 'big' : 'portrait';
+  if (!o || !o.lock || k === TURN) return; TURN = k;
+  try { if (free){ o.unlock(); return; } if (big) o.unlock(); Promise.resolve(o.lock(big ? o.type : k)).catch(function(){}); } catch (e) {}
+}
+hold(); window.addEventListener('resize', function(){ clearTimeout(TURN_T); TURN_T = setTimeout(hold, 250); }); document.addEventListener('visibilitychange', function(){ if (!document.hidden){ TURN = ''; hold(); } });
 /* 테마: 밝기(bb-theme 자동·낮·밤)와 별개로 낮(bb-day)·밤(bb-nite) 테마를 휴대폰마다 고름. 색·모양은 app.css 의 data-skin, 장면 그림은 CFG.art.scene */
 function isNight(){ var p = localStorage.getItem('bb-theme') || 'auto'; return /[?&]night=1/.test(location.search) || p === 'night' || p === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches; }
 function skinOf(k){ var x = localStorage.getItem(k); return SKINS[x] ? x : 'paper'; }
@@ -1413,7 +1425,7 @@ theme();
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', function(){ theme(); if (ST && !LOGIN) paint(); });
 var q = location.search.match(/[?&]view=(\w+)(?::(\w+))?/), QUICK = q && q[1] === 'quick'; if (q && VIEWS[q[1]]){ VIEW = q[1]; if (q[2]) SUB[q[1]] = q[2]; }
 if (!q && history.state && VIEWS[history.state.v]){ VIEW = history.state.v; if (history.state.s) SUB[VIEW] = history.state.s; }
-history.replaceState({v:VIEW, s:SUB[VIEW] || '', h:(history.state || {}).h}, '', !DEMO && /[?&](view|share)=/.test(location.search) ? location.pathname : undefined);
+history.replaceState({v:VIEW, s:SUB[VIEW] || '', h:(history.state || {}).h}, '', !DEMO && /[?&](view|share|m)=/.test(location.search) ? location.pathname : undefined);
 if (DEMO) load(); else if (!localStorage.getItem('bb-token')) showLogin();
 else if (restore()){                                  // 보관한 자료를 먼저 보이고 새 자료는 뒤에서 받음
   if (ME()) render(); else showWho();

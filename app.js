@@ -1,4 +1,4 @@
-/* 쀼베이비 새 원본 10판 — 화면 코드 (깃허브 주소 · 저장 = 가족 Apps Script 창구 doPost) */
+/* 쀼베이비 새 원본 11판 — 화면 코드 (깃허브 주소 · 저장 = 가족 Apps Script 창구 doPost) */
 (function(){
 'use strict';
 var CFG = window.BB_CFG || {};
@@ -647,7 +647,7 @@ function vLife(){
 function likes(){
   var T = ST.taste, o = [];
   T.foods.forEach(function(x){ var e = (x.eats || []).slice().sort().pop(); o.push({k:'foods', id:x.id, w:'먹기', t:x.name, s:[x.who === '둘 다' ? '' : x.who, x.note, e ? '지난번 ' + md(pd(e)) : ''], last:e || ''}); });
-  T.wish.forEach(function(x){ if (!x.done) o.push({k:'wish', id:x.id, w:x.kind, t:x.title, s:[], last:''}); });
+  T.wish.forEach(function(x){ if (!x.done) o.push({k:'wish', id:x.id, w:x.kind, t:x.title, s:[], url:x.url, last:''}); });
   T.videos.forEach(function(x){ if (!x.done) o.push({k:'videos', id:x.id, w:'보기', t:x.title, s:[], url:x.url, last:''}); });
   return o;
 }
@@ -690,6 +690,8 @@ function sugHtml(){
     '<div class="chips2" role="group" aria-label="추천 고르기">' + [['','모두'],['in','집에서'],['out','밖으로'],['eat','먹기']].map(function(c){ return '<button data-act="sugf" data-id="' + c[0] + '" aria-pressed="' + (s.f === c[0]) + '">' + c[1] + '</button>'; }).join('') + '</div>' +
     (y && y.k === 'idea' || sk ? '<div class="subl">' + (y && y.k === 'idea' ? '<button class="tolink" data-act="sugskip"' + k + '>이건 추천에서 빼기</button>' : '') + (sk ? '<button class="tolink" data-act="sugback">뺀 추천 ' + sk + '개 되돌리기</button>' : '') + '</div>' : '') + '</section>';
 }
+/* 장소를 담은 주소(인스타·지도)는 가고 싶은 곳으로 */
+function placeUrl(u){ return /^https?:\/\/([\w-]+\.)*(instagram\.com|instagr\.am|naver\.me|map\.naver\.com|kko\.to|map\.kakao\.com|maps\.app\.goo\.gl|catchtable\.co\.kr)\//i.test(u) || /^https?:\/\/(www\.)?google\.[a-z.]+\/maps/i.test(u); }
 /* 덕봇의 생각을 두 분 목록으로. 번호 앞에 i-추천번호- 를 붙여 다시 권하지 않게 함 */
 function addIdea(id){
   var y = like('idea', id), T = ST.taste, n = uid('i-' + id + '-'), w = y.x[1], k = w === '먹기' ? 'foods' : w === '보기' ? 'videos' : 'wish';
@@ -857,7 +859,7 @@ function vMore(){
     h += card('시트에 보관만 하는 것', '<ul class="list">' + [['조리원 후보 점수·후기','가족 시트의 「조리원」 「조리원점수」 「우리후기」'],['옛 체크리스트·휴직 계산값','새 화면은 이번 주 할 일과 날짜 3개로 대신함']]
       .map(function(x){ return '<li><div class="t"><div>' + x[0] + '</div><small>' + x[1] + '</small></div></li>'; }).join('') + '</ul>');
   } else {
-    h += card('앱 정보', '<p class="fine">쀼베이비 새 원본 ' + esc(CFG.ver || '10') + '판(' + esc(CFG.build || '') + ') · 그림: Gemini 생성(두리) · 덕봇 그림: 직접 제작<br>저장: 가족 구글 시트 · 사진: 가족 드라이브 · 건강 기록은 가족 시트에만 저장<br>글꼴: 고운돋움·주아·나눔손글씨 펜 (SIL 오픈 폰트 라이선스)</p>');
+    h += card('앱 정보', '<p class="fine">쀼베이비 새 원본 ' + esc(CFG.ver || '11') + '판(' + esc(CFG.build || '') + ') · 그림: Gemini 생성(두리) · 덕봇 그림: 직접 제작<br>저장: 가족 구글 시트 · 사진: 가족 드라이브 · 건강 기록은 가족 시트에만 저장<br>글꼴: 고운돋움·주아·나눔손글씨 펜 (SIL 오픈 폰트 라이선스)</p>');
     var bk = ST.backup;
     h += card('백업과 되살리기', '<p class="fine">' + (bk && bk.at ? '마지막 백업 ' + mdw(ymd(new Date(bk.at))) + ' · 사진 ' + bk.photos + '장 확인' + (bk.miss ? ' · <b>드라이브에서 찾지 못한 사진 ' + bk.miss + '장</b>' : '') : '가족 시트를 매주 한 번 자동으로 복사합니다. 사진 점검 결과는 다음 백업 뒤에 보입니다.') + '</p>' +
       '<details><summary>자료가 사라졌을 때</summary><ul class="list"><li><div class="t"><div>글·일정·기록</div><small>가족 드라이브 「쀼베이비 → 백업」에서 날짜가 붙은 시트를 열어 필요한 줄을 지금 시트에 복사</small></div></li><li><div class="t"><div>사진</div><small>가족 드라이브 휴지통에서 30일 안에 복원. 휴지통까지 비운 사진은 되살릴 수 없음</small></div></li></ul></details>');
@@ -1210,7 +1212,7 @@ function clearShare(){ if (window.caches) caches.delete('bb-share'); }
 function drawShare(m, files){
   var d = $('#sheet'), all = [m.title, m.text, m.url].filter(Boolean).join(' '), u = (all.match(/https?:\/\/\S+/) || [''])[0], t = (m.title || m.text || '').replace(u, '').replace(/\s+/g, ' ').trim();
   var to = files.length ? ['기록'] : ['기록','같이 볼 영상','먹고 싶은 것','가고 싶은 곳','일정'].concat(stage() === 'rest' ? [] : ['언젠가 셋이서']);
-  d.innerHTML = '<form class="frm" data-share="1"><h2>받은 내용 넣기</h2>' + (files.length ? '<p class="w2">사진·파일 ' + files.length + '개</p>' : '') + '<label>어디에<select name="to">' + to.map(function(x){ return '<option' + (u && x === '같이 볼 영상' ? ' selected' : '') + '>' + x + '</option>'; }).join('') + '</select></label><label>날짜<input type="date" name="date" value="' + T0 + '" required></label>' +
+  d.innerHTML = '<form class="frm" data-share="1"><h2>받은 내용 넣기</h2>' + (files.length ? '<p class="w2">사진·파일 ' + files.length + '개</p>' : '') + '<label>어디에<select name="to">' + to.map(function(x){ return '<option' + (u && x === (placeUrl(u) ? '가고 싶은 곳' : '같이 볼 영상') ? ' selected' : '') + '>' + x + '</option>'; }).join('') + '</select></label><label>날짜<input type="date" name="date" value="' + T0 + '" required></label>' +
     '<label class="w2">내용<textarea name="text" rows="3" maxlength="2000">' + esc(t) + '</textarea></label>' + (u ? '<label class="w2">주소<input name="url" inputmode="url" maxlength="300" value="' + esc(u) + '"></label>' : '') + '<div class="acts w2"><button type="button" class="btn ghost" data-act="dlgclose">취소</button><button class="btn">저장</button></div></form>';
   d._files = files; openDlg(d); d.addEventListener('close', clearShare, {once:true});
 }
@@ -1221,7 +1223,7 @@ document.addEventListener('submit', function(e){
     busyUp(btn, upload({id:f._id, fresh:true, date:dt, type:d._files.length ? '사진' : '메모', text:[tx, u].filter(Boolean).join('\n'), value:''}, [], d._files.slice(0, 10), btn, f._memo), function(){ d.close(); go('rec'); }); return; }
   if (!one){ toast('내용을 넣어 주세요'); return; }
   if (to === '일정'){ ST.events = ST.events.concat([{id:uid('e'), title:one.slice(0, 120), date:dt, time:'', type:'기타', who:'함께', memo:u && tx ? u : '', by:ME(), at:Date.now()}]); save('events'); }
-  else { if (to === '가고 싶은 곳') T.wish = T.wish.concat([{id:uid('g'), title:one.slice(0, 60), kind:'가기', done:false, on:''}]); else if (to === '같이 볼 영상') T.videos = T.videos.concat([{id:uid('v'), title:one.slice(0, 80), url:u, done:false}]); else if (to === '먹고 싶은 것') T.foods = T.foods.concat([{id:uid('f'), name:one.slice(0, 30), who:'둘 다', note:(one.length > 30 ? one.slice(30) + ' ' : '').slice(0, 80) || u.slice(0, 80), eats:[]}]); else T.dreams = T.dreams.concat([{id:uid('d'), title:one.slice(0, 60), done:false}]); save('taste'); }
+  else { if (to === '가고 싶은 곳') T.wish = T.wish.concat([{id:uid('g'), title:(tx ? one : '링크로 담은 곳').slice(0, 60), kind:'가기', done:false, on:'', url:u}]); else if (to === '같이 볼 영상') T.videos = T.videos.concat([{id:uid('v'), title:one.slice(0, 80), url:u, done:false}]); else if (to === '먹고 싶은 것') T.foods = T.foods.concat([{id:uid('f'), name:one.slice(0, 30), who:'둘 다', note:(one.length > 30 ? one.slice(30) + ' ' : '').slice(0, 80) || u.slice(0, 80), eats:[]}]); else T.dreams = T.dreams.concat([{id:uid('d'), title:one.slice(0, 60), done:false}]); save('taste'); }
   d.close(); if (to === '일정'){ go('cal'); calAt(dt); render(); } else go('taste'); toast('「' + to + '」에 넣었습니다');
 });
 
@@ -1241,7 +1243,8 @@ document.addEventListener('submit', function(e){
   else if (k === 'rest'){ T.rest = {from:v.from, wife:v.wife, husband:v.husband, note:v.note}; save('taste'); toast('저장했습니다'); }
   else if (k === 'want'){
     var ur = (v.title.match(/https?:\/\/\S+|[\w-]+(?:\.[\w-]+)+\/\S+/) || [''])[0], ti = v.title.replace(ur, '').replace(/\s+/g, ' ').trim(); if (ur && link(ur) === null){ toast('주소를 확인해 주세요'); return; }
-    if (ur || v.kind === '보기') T.videos = T.videos.concat([{id:uid('v'), title:(ti || ur.replace(/^https?:\/\/(www\.)?/, '')).slice(0, 80), url:link(ur), done:false}]);
+    if (ur && (v.kind === '가기' || v.kind === '하기' || v.kind === '먹기' && placeUrl(link(ur)))) T.wish = T.wish.concat([{id:uid('g'), title:(ti || '링크로 담은 곳').slice(0, 60), kind:v.kind === '하기' ? '하기' : '가기', done:false, on:'', url:link(ur)}]);
+    else if (ur || v.kind === '보기') T.videos = T.videos.concat([{id:uid('v'), title:(ti || ur.replace(/^https?:\/\/(www\.)?/, '')).slice(0, 80), url:link(ur), done:false}]);
     else if (v.kind === '먹기') T.foods = T.foods.concat([{id:uid('f'), name:ti.slice(0, 30), who:'둘 다', note:ti.slice(30, 110), eats:[]}]);
     else if (v.kind === '언젠가 셋이서') T.dreams = T.dreams.concat([{id:uid('d'), title:ti.slice(0, 60), done:false}]);
     else T.wish = T.wish.concat([{id:uid('g'), title:ti.slice(0, 60), kind:v.kind, done:false, on:''}]);
